@@ -1,0 +1,636 @@
+.interview {
+  --canvas: var(--color-background-body);
+  --surface: var(--color-background-surface);
+  --ink: var(--color-text-primary);
+  --secondary: var(--color-text-secondary);
+  --stroke: var(--color-border);
+  --tint: var(--color-background-blue);
+  --action: var(--color-accent);
+  --on-action: var(--color-on-accent);
+  --display: var(--font-family-heading);
+  --gutter: max(5vw, (100% - 680px) / 2);
+  --curve: cubic-bezier(.2,.8,.25,1);
+  display: grid;
+  grid-template-columns: clamp(345px, 37vw, 740px) minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 400 16px/1.55 var(--portfolio-body), sans-serif;
+  scrollbar-color: var(--stroke) transparent;
+}
+
+.interview ::selection {
+  color: #0a1c42;
+  background: #b6d5ff;
+}
+
+.interview :is(button, a) {
+  cursor: pointer;
+  transition: background-color 160ms, color 160ms, transform 160ms var(--curve);
+}
+
+.interview :is(button, a):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 3px;
+}
+
+.interview-profile {
+  padding: clamp(44px, 10vh, 140px) min(4.5vw, 88px) 0;
+  background: #050c20;
+  color: #f7faff;
+  overflow: auto;
+}
+
+@media (min-width: 861px) {
+  .interview-profile {
+    display: grid;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+
+  .distributed-flow {
+    margin: 2vh max(-3vw, -60px);
+  }
+}
+
+.distributed-flow {
+  position: relative;
+  min-height: 0;
+}
+
+.flow-map {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  text-anchor: middle;
+  font: 500 16px var(--font-geist-mono), monospace;
+  fill: #bad4ff;
+}
+
+.flow-api {
+  fill: white;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.interview .flow-control {
+  display: grid;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: #a4c6ff;
+  outline-color: #a4c6ff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flow-control:hover {
+    background: #162952;
+  }
+}
+
+.flow-packet {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flow-packet {
+    animation: flow-transfer 24s linear infinite;
+  }
+
+  .distributed-flow[data-paused=true] .flow-packet {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes flow-transfer {
+  0% { transform: translateX(36px); opacity: 0; }
+  .5%, 3.5% { opacity: 1; }
+  4.16667%, 100% { transform: translateX(151px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interview .flow-control {
+    display: none;
+  }
+}
+
+.interview-profile h1 {
+  color: inherit;
+  font: 600 clamp(56px, min(6.15vw, 10vh), 96px)/.98 var(--display);
+  letter-spacing: -.04em;
+}
+
+.interview-profile h1 span {
+  display: block;
+  color: #a4c6ff;
+}
+
+.interview-profile p {
+  margin-top: 22px;
+  font-size: clamp(16px, 1.4vw, 22px);
+  color: #c2d0ea;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-top: 14px;
+}
+
+.profile-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #92c5ff;
+  min-height: 44px;
+  text-underline-offset: 5px;
+}
+
+.interview .profile-actions a:focus-visible {
+  outline-color: #92c5ff;
+}
+
+.interview-room {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.interview-toolbar, .interview-composer, .interview-reset,
+.interview-topics, .interview-topics button, .interview-options button,
+.interview-answer h2, .interview-thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.interview-toolbar {
+  justify-content: space-between;
+  flex: none;
+  padding: 24px var(--gutter) 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.interview-reset {
+  min-height: 44px;
+}
+
+.portfolio-languages {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 3px;
+  display: flex;
+}
+
+.portfolio-languages button {
+  border-radius: 7px;
+  width: 44px;
+  height: 34px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.portfolio-languages button[aria-pressed=true] {
+  background: var(--surface);
+  box-shadow: 0 2px 4px #18336014;
+  color: var(--ink);
+}
+
+.interview-intro {
+  margin: auto var(--gutter);
+  padding-block: 32px;
+}
+
+.stack-mark {
+  width: 46px;
+  color: var(--action);
+}
+
+.interview-intro h2 {
+  color: inherit;
+  font: 600 clamp(34px, 3.6vw, 58px)/1.12 var(--display);
+  letter-spacing: -.035em;
+  margin: 18px 0 14px;
+  text-wrap: balance;
+}
+
+.interview-intro p {
+  max-width: 54ch;
+  font-size: 17px;
+  color: var(--secondary);
+  text-wrap: pretty;
+}
+
+.interview-topics {
+  margin: 32px 0 16px;
+  flex-wrap: wrap;
+}
+
+.interview-topics button {
+  font-size: 15px;
+  font-weight: 550;
+  min-height: 44px;
+  border: 1px solid var(--stroke);
+  padding: 8px 18px;
+  border-radius: 10px;
+}
+
+.interview-topics button[aria-pressed=true],
+.interview-composer button {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
+}
+
+.interview-options button {
+  text-align: left;
+  padding: 10px 12px;
+  margin-left: -12px;
+  border-radius: 12px;
+  min-height: 46px;
+  gap: 14px;
+}
+
+.interview-options svg {
+  color: var(--secondary);
+  flex: none;
+}
+
+.interview-footer {
+  flex: none;
+  margin: 12px var(--gutter) max(28px, env(safe-area-inset-bottom));
+}
+
+.interview-composer {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  box-shadow: 0 6px 18px #1b366212;
+  padding: 12px 12px 12px 22px;
+  transition: border-color 160ms;
+}
+
+.interview-composer:focus-within {
+  border-color: var(--action);
+  outline: 1px solid var(--action);
+}
+
+.interview-composer textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  field-sizing: content;
+  resize: none;
+  max-height: min(24dvh, 10rem);
+  outline: none;
+  background: transparent;
+  caret-color: var(--action);
+}
+
+.interview-composer textarea::placeholder {
+  color: var(--secondary);
+  opacity: 1;
+}
+
+.interview-composer button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  align-self: flex-end;
+}
+
+.interview-composer button:disabled {
+  background: var(--tint);
+  color: var(--secondary);
+  cursor: default;
+}
+
+.interview-footer p {
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+.interview-transcript {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  padding: 20px var(--gutter);
+  overflow-wrap: anywhere;
+}
+
+.interview-transcript > * + * {
+  margin-top: 28px;
+}
+
+.interview-question {
+  width: fit-content;
+  margin-left: auto;
+  max-width: 88%;
+  padding: 12px 20px;
+  border-radius: 16px 16px 4px;
+  background: var(--tint);
+  white-space: pre-wrap;
+}
+
+.interview-answer h2, .interview-thinking, .interview-followups h3 {
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+
+.interview-transcript .stack-mark {
+  width: 24px;
+}
+
+.interview-answer .assistant-markdown {
+  --font-family-body: var(--portfolio-body), sans-serif;
+  --font-family-heading: var(--display);
+  --color-text-primary: var(--ink);
+  --color-accent: var(--action);
+}
+
+.interview-answer .assistant-markdown :is(p, li) {
+  font: 400 16px/1.7 var(--portfolio-body), sans-serif;
+}
+
+.interview-answer pre {
+  overflow: auto;
+  max-width: 100%;
+}
+
+.interview-note {
+  font-size: 13px;
+  color: var(--secondary);
+  margin-top: 12px;
+}
+
+.interview-followups, .interview-error {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.interview-followups button, .interview-error button {
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  padding: 10px 16px;
+  font-size: 15px;
+  text-align: left;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-actions a:hover, .interview-reset:hover {
+    text-decoration: underline;
+  }
+
+  .interview :is(.interview-options, .interview-followups, .interview-error) button:hover,
+  .interview-topics button[aria-pressed=false]:hover {
+    background: var(--tint);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .interview button:active:not(:disabled) {
+    transform: scale(.97);
+  }
+
+  .interview-options {
+    animation: reveal-options 180ms var(--curve);
+  }
+
+  .interview-thinking svg {
+    animation: stack-pulse 750ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes reveal-options {
+  from { opacity: .45; transform: translateY(4px); }
+}
+
+@keyframes stack-pulse {
+  to { opacity: .45; transform: translateY(-2px); }
+}
+
+@media (min-width: 861px) and (min-aspect-ratio: 16/10) {
+  .interview-profile {
+    padding-top: 7vh;
+  }
+}
+
+@media (max-width: 860px) {
+  .interview {
+    --gutter: 6vw;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .interview-profile {
+    flex: none;
+    padding: max(24px, env(safe-area-inset-top)) var(--gutter) 14px;
+    position: relative;
+  }
+
+  .distributed-flow {
+    position: absolute;
+    inset: 0 2vw 0 auto;
+    width: min(44vw, 272px);
+  }
+
+  .flow-map text:not(.flow-api) {
+    display: none;
+  }
+
+  .flow-map .flow-api {
+    font-size: 25px;
+  }
+
+  .flow-map {
+    transform: translateY(-4%);
+  }
+
+  .interview .flow-control {
+    right: -4px;
+    bottom: -3px;
+  }
+
+  .interview[data-started=true] .distributed-flow {
+    display: none;
+  }
+
+  .interview-profile h1 {
+    font-size: clamp(35px, 8.6vw, 56px);
+  }
+
+  .interview-profile p {
+    font-size: clamp(13px, 3.45vw, 15px);
+    margin-top: 10px;
+    max-width: 55%;
+    text-wrap: balance;
+  }
+
+  .interview[data-started=false] .profile-actions:has(a + a) {
+    max-width: 55%;
+    border-radius: 12px;
+    padding-right: 12px;
+  }
+
+  .profile-actions {
+    gap: 0 12px;
+    margin-top: 0;
+  }
+
+  .profile-actions a {
+    font-size: 14px;
+  }
+
+  .interview-room {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
+  .interview-toolbar {
+    font-size: 14px;
+    padding-block: 14px;
+  }
+
+  .interview-intro {
+    padding-block: 8px 18px;
+  }
+
+  .interview-intro > svg {
+    display: none;
+  }
+
+  .interview-intro h2 {
+    font-size: clamp(26px, 7.6vw, 42px);
+    margin: 0 0 10px;
+  }
+
+  .interview-intro p, .interview-options button {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .interview-topics {
+    gap: 6px;
+    margin: 20px 0 8px;
+  }
+
+  .interview-topics button {
+    font-size: 14px;
+    min-height: 42px;
+    padding-inline: 12px;
+  }
+
+  .interview-footer {
+    margin-block: 8px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .interview-composer {
+    padding: 9px 9px 9px 16px;
+    border-radius: 16px;
+  }
+
+  .interview[data-started=true] .interview-room {
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .interview[data-started=true] .interview-profile {
+    padding-block: max(8px, env(safe-area-inset-top)) 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .interview[data-started=true] h1 {
+    font-size: 22px;
+  }
+
+  .interview[data-started=true] h1 span {
+    display: inline;
+  }
+
+  .interview[data-started=true] .interview-profile p {
+    display: none;
+  }
+}
+
+@media (max-width: 550px) {
+  .interview-topics button svg {
+    display: none;
+  }
+
+  .interview-topics button {
+    padding-inline: 2.5vw;
+    font-size: clamp(12px, 3.6vw, 14px);
+  }
+}
+
+@media (min-width: 861px) and (max-height: 650px) {
+  .interview-profile {
+    padding-top: 28px;
+  }
+
+  .interview-profile p {
+    margin-top: 12px;
+  }
+
+  .profile-actions {
+    margin-top: 0;
+  }
+
+  .interview-intro {
+    padding-block: 12px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 980px) {
+  .interview-topics button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+}
+
+@supports not (field-sizing: content) {
+  .interview-composer textarea {
+    min-height: 3.1em;
+  }
+}
+
+@media (max-width: 550px) and (max-height: 740px) {
+  .interview-profile {
+    padding-block: max(14px, env(safe-area-inset-top)) 4px;
+  }
+
+  .interview-toolbar {
+    padding-block: 6px;
+  }
+
+  .interview-intro {
+    padding-block: 4px;
+  }
+
+  .interview-topics {
+    margin-top: 12px;
+  }
+
+  .interview-options button {
+    padding-block: 6px;
+  }
+}

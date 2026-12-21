@@ -1,96 +1,36 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RecruiterLanding } from './recruiter-landing';
 
-beforeEach(() => {
-  Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
-    configurable: true,
-    value: vi.fn(),
-  });
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 describe('RecruiterLanding', () => {
-  it('exibe um deck antes do composer no celular e envia a pergunta escolhida', async () => {
+  it.each([
+    ['pt', 'Perguntas sugeridas', 'Como é sua experiência com .NET e frontend?'],
+    ['en', 'Suggested questions', 'What is your experience with .NET and frontend?'],
+  ] as const)('permite explorar todas as perguntas em %s pelo teclado', async (locale, label, question) => {
     const onSubmitPrompt = vi.fn();
     const user = userEvent.setup();
 
-    const { container } = render(
-      <RecruiterLanding
-        locale="pt"
-        composer={<div data-testid="composer">Composer</div>}
-        isMobile
-        onSubmitPrompt={onSubmitPrompt}
-      />,
-    );
-
-    const suggestions = screen.getByRole('region', { name: 'Perguntas sugeridas' });
-    const composer = screen.getByTestId('composer');
-
-    expect(
-      suggestions.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(container.querySelector('.chat-suggestion-deck')).toBeInTheDocument();
-    expect(screen.getByText('1 / 3')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: 'Quais projetos melhor demonstram seu impacto?',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: 'Como é sua experiência com .NET e frontend?',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: 'Resuma sua trajetória e principais competências.',
-      }),
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', {
-        name: 'Como é sua experiência com .NET e frontend?',
-      }),
-    );
-
-    expect(onSubmitPrompt).toHaveBeenCalledWith(
-      'Como é sua experiência com .NET e frontend?',
-    );
-
-    await user.click(
-      screen.getByRole('button', {
-        name: 'Mostrar pergunta 2: Como é sua experiência com .NET e frontend?',
-      }),
-    );
-
-    expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled();
-    expect(screen.getByText('2 / 3')).toBeInTheDocument();
-  });
-
-  it('preserva a grade depois do composer em telas maiores', () => {
     render(
-      <RecruiterLanding
-        locale="pt"
-        composer={<div data-testid="composer">Composer</div>}
-        isMobile={false}
-        onSubmitPrompt={vi.fn()}
-      />,
+      <RecruiterLanding locale={locale} onSubmitPrompt={onSubmitPrompt} />,
     );
 
-    const suggestions = screen.getByRole('region', { name: 'Perguntas sugeridas' });
-    const composer = screen.getByTestId('composer');
-
-    expect(
-      composer.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(document.querySelector('.chat-suggestions.astryx-grid')).toBeInTheDocument();
-    expect(document.querySelector('.chat-suggestion-deck')).not.toBeInTheDocument();
-    expect(screen.queryByText('1 / 3')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading')).toBeVisible();
+    const topics = screen.getByRole('group', { name: label });
+    const questions = new Set<string>();
+    for (const topic of within(topics).getAllByRole('button')) {
+      await user.click(topic);
+      expect(topic).toHaveAttribute('aria-pressed', 'true');
+      for (const button of screen.getAllByRole('button')) {
+        if (!button.hasAttribute('aria-pressed')) questions.add(button.textContent ?? '');
+      }
+    }
+    expect(questions.size).toBe(9);
+    expect(onSubmitPrompt).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: locale === 'pt' ? 'Tecnologias' : 'Technologies' }));
+    screen.getByRole('button', { name: question }).focus();
+    await user.keyboard('{Enter}');
+    expect(onSubmitPrompt).toHaveBeenCalledWith(question);
   });
 });

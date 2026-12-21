@@ -1,5 +1,3 @@
-import { Button } from '@astryxdesign/core/Button';
-import { HStack } from '@astryxdesign/core/HStack';
 import { t, type Locale } from '@/lib/i18n';
 
 const githubUrl =
@@ -8,38 +6,22 @@ const linkedinUrl = process.env.NEXT_PUBLIC_LINKEDIN_URL?.trim();
 const resumeUrl = process.env.NEXT_PUBLIC_RESUME_URL?.trim();
 
 export function ProfileActions({ locale }: { locale: Locale }) {
+  const links = [
+    { url: githubUrl, label: 'GitHub' },
+    { url: linkedinUrl, label: 'LinkedIn' },
+    { url: resumeUrl, label: t(locale, 'profile.resume') },
+  ];
+
   return (
     <nav className="profile-actions" aria-label={t(locale, 'profile.actionsLabel')}>
-      <HStack gap={2} wrap="wrap">
-        <Button
-          href={githubUrl}
-          target="_blank"
-          rel="noreferrer"
-          label={t(locale, 'profile.github')}
-          variant="secondary"
-          size="sm"
-        />
-        {linkedinUrl && (
-          <Button
-            href={linkedinUrl}
-            target="_blank"
-            rel="noreferrer"
-            label={t(locale, 'profile.linkedin')}
-            variant="ghost"
-            size="sm"
-          />
-        )}
-        {resumeUrl && (
-          <Button
-            href={resumeUrl}
-            target="_blank"
-            rel="noreferrer"
-            label={t(locale, 'profile.resume')}
-            variant="ghost"
-            size="sm"
-          />
-        )}
-      </HStack>
+      {links.map(({ url, label }) => url && (
+        <a key={label} href={url} target="_blank" rel="noreferrer">
+          {label}
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M5 19 19 5M6 5h13v13" />
+          </svg>
+        </a>
+      ))}
     </nav>
   );
 }

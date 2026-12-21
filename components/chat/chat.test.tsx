@@ -38,10 +38,6 @@ vi.mock('ai', () => ({
   },
 }));
 
-vi.mock('@astryxdesign/core/hooks', () => ({
-  useMediaQuery: () => false,
-}));
-
 import { Chat } from './chat';
 
 beforeEach(() => {
@@ -90,6 +86,40 @@ afterEach(() => {
 });
 
 describe('Chat degraded experience', () => {
+  it('mantém o chat utilizável quando o navegador bloqueia o armazenamento', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('sessionStorage', {
+      getItem() { throw new Error('blocked'); },
+      setItem() { throw new Error('blocked'); },
+      removeItem() { throw new Error('blocked'); },
+    });
+    render(<Chat />);
+    await user.type(screen.getByRole('textbox'), 'Projetos?{Enter}');
+    expect(mocks.sendMessage).toHaveBeenCalledWith({ text: 'Projetos?' });
+  });
+
+  it('pausa e retoma o diagrama sem enviar uma mensagem', async () => {
+    const user = userEvent.setup();
+    render(<Chat />);
+    const diagram = screen.getByRole('img', { name: /MyTinyURL/ });
+    await user.click(screen.getByRole('button', { name: /Pausar animação/ }));
+    expect(diagram.parentElement).toHaveAttribute('data-paused', 'true');
+    await user.click(screen.getByRole('button', { name: /Retomar animação/ }));
+    expect(diagram.parentElement).toHaveAttribute('data-paused', 'false');
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('insere quebra de linha com Shift+Enter e envia com Enter', async () => {
+    const user = userEvent.setup();
+    render(<Chat />);
+    const editor = screen.getByRole('textbox');
+    await user.type(editor, 'Projetos{Shift>}{Enter}{/Shift}recentes?');
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(mocks.sendMessage).toHaveBeenCalledWith({ text: 'Projetos\nrecentes?' });
+    expect(editor).toHaveValue('');
+  });
+
   it('impede duplo submit síncrono e desabilita o editor durante geração', async () => {
     let resolvePending!: () => void;
     const pending = new Promise<void>((resolve) => {
@@ -108,7 +138,7 @@ describe('Chat degraded experience', () => {
     mocks.status = 'streaming';
     view.rerender(<Chat />);
     expect(screen.getByRole('textbox', { name: 'Mensagem para Daniel' }))
-      .toHaveAttribute('contenteditable', 'false');
+      .toHaveAttribute('readonly');
     resolvePending();
     await pending;
   });
@@ -209,7 +239,7 @@ describe('Chat degraded experience', () => {
 
     const { container } = render(<Chat />);
 
-    expect(container.querySelectorAll('.assistant-message-bubble br')).toHaveLength(1);
+    expect(container.querySelectorAll('.interview-answer br')).toHaveLength(1);
     expect(screen.queryByText(/<br>/)).not.toBeInTheDocument();
   });
 });

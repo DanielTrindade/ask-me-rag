@@ -17,6 +17,17 @@ describe('parseChatUsageConfig', () => {
     ).toBe(mode);
   });
 
+  it('ativa o cache por 24 horas por padrão e permite desativá-lo', () => {
+    expect(parseChatUsageConfig({ NODE_ENV: 'production' }).cache).toEqual({
+      responseEnabled: true,
+      responseTtlSeconds: 86_400,
+    });
+    expect(parseChatUsageConfig({
+      NODE_ENV: 'production',
+      CHAT_RESPONSE_CACHE_ENABLED: 'false',
+    }).cache.responseEnabled).toBe(false);
+  });
+
   it('interpreta kill switch, cache e bypass como booleanos estritos', () => {
     const config = parseChatUsageConfig({
       NODE_ENV: 'production',

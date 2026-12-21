@@ -31,7 +31,11 @@ A execução faz oito classificações reais e consome quota do Groq; rode apena
 
 ## Política e cache
 
-Toda alteração futura na política de escopo, no prompt de geração, na evidência obrigatória ou na verificação de fundamentação deve incrementar `CHAT_PROMPT_REVISION` em `lib/ai/cache.ts` (atual: `portfolio-chat-v4-verified-grounded`). A revisão participa da chave de cache e torna respostas produzidas sob a política anterior inalcançáveis; os registros antigos expiram pelo TTL natural.
+O cache persistente fica ativo por padrão e requer a migração `0002_chat_usage_governance.sql`. A primeira pergunta textual de cada conversa, inclusive uma sugestão, pode reutilizar uma resposta por até 24 horas (`CHAT_RESPONSE_CACHE_TTL_SECONDS=86400`). O idioma, o provedor, o modelo e as revisões da política e dos documentos precisam coincidir. Perguntas com histórico não usam o cache compartilhado.
+
+Para desativar, use `CHAT_RESPONSE_CACHE_ENABLED=false` no ambiente local ou nas variáveis do ambiente de produção do GitHub Actions. Para disparos diretos, use `_CHAT_RESPONSE_CACHE_ENABLED=false` nas substituições do Cloud Build para implantação e promoção. Para verificar, envie a mesma sugestão em duas conversas novas no mesmo idioma. Com a observabilidade ativa, confira se a segunda registra `hit` após a primeira resposta completa e fundamentada.
+
+Ao alterar a política de escopo, o prompt de geração, a evidência obrigatória ou a verificação de fundamentação, atualize as revisões correspondentes em `resolvePromptRevision` e `CHAT_PROMPT_REVISION` em `lib/ai/cache.ts`. A revisão participa da chave de cache e torna respostas produzidas sob a política anterior inalcançáveis. Os registros antigos expiram pelo TTL natural.
 
 ## Antes de habilitar tráfego
 

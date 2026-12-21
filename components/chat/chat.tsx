@@ -2,25 +2,8 @@
 
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import { AppShell } from '@astryxdesign/core/AppShell';
-import { Button } from '@astryxdesign/core/Button';
-import {
-  ChatComposer,
-  ChatComposerInput,
-  ChatLayout,
-  ChatMessage,
-  ChatMessageBubble,
-  ChatMessageList,
-} from '@astryxdesign/core/Chat';
-import { Icon } from '@astryxdesign/core/Icon';
-import { useMediaQuery } from '@astryxdesign/core/hooks';
-import { HStack } from '@astryxdesign/core/HStack';
-import { Text } from '@astryxdesign/core/Text';
-import { TopNav } from '@astryxdesign/core/TopNav';
-import { VStack } from '@astryxdesign/core/VStack';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { AppBrand } from '@/components/brand/app-brand';
-import { LocaleToggle } from '@/components/locale-toggle';
 import { useToast } from '@/components/ui/toast';
 import {
   isPublicChatStatus,
@@ -41,9 +24,10 @@ import {
 } from '@/lib/chat-session';
 import { pickFollowUps } from '@/lib/follow-ups';
 import { t, type Locale } from '@/lib/i18n';
+import { DistributedFlow } from './distributed-flow';
 import { Message } from './message';
 import { ProfileActions } from './profile-actions';
-import { RecruiterLanding } from './recruiter-landing';
+import { RecruiterLanding, StackMark } from './recruiter-landing';
 
 function publicStatusMessage(locale: Locale, kind: PublicChatStatusKind) {
   if (kind === 'temporarily_limited') return t(locale, 'chat.degraded.limited');
@@ -64,176 +48,14 @@ function messagePublicStatus(message: PortfolioUIMessage): PublicChatStatus | nu
   return null;
 }
 
-interface ChatViewProps {
-  locale: Locale;
-  onLocaleChange: (locale: Locale) => void;
-  hasMessages: boolean;
-  onNewConversation: () => void;
-  composer: ReactNode;
-  isMobile: boolean;
-  messages: PortfolioUIMessage[];
-  busy: boolean;
-  lastMessage: PortfolioUIMessage | undefined;
-  publicStatus: PublicChatStatus | null;
-  onRetry: (messageId: string) => void;
-  followUpSuggestions: string[];
-  onSubmitPrompt: (prompt: string) => void;
-}
-
-function ChatView({
-  locale,
-  onLocaleChange,
-  hasMessages,
-  onNewConversation,
-  composer,
-  isMobile,
-  messages,
-  busy,
-  lastMessage,
-  publicStatus,
-  onRetry,
-  followUpSuggestions,
-  onSubmitPrompt,
-}: ChatViewProps) {
-  return (
-    <AppShell
-      height="fill"
-      variant="surface"
-      contentPadding={0}
-      mobileNav={false}
-      topNav={
-        <TopNav
-          label={t(locale, 'nav.primary')}
-          heading={<AppBrand />}
-          endContent={
-            <HStack gap={2} vAlign="center">
-              {hasMessages && (
-                <Button
-                  label={t(locale, 'chat.newConversation')}
-                  variant="ghost"
-                  size="sm"
-                  onClick={onNewConversation}
-                />
-              )}
-              <LocaleToggle locale={locale} onChange={onLocaleChange} />
-            </HStack>
-          }
-        />
-      }
-    >
-      <section className="chat-stage" aria-label={t(locale, 'chat.panelTitle')}>
-        {hasMessages ? (
-          <ChatLayout
-            className="conversation-view"
-            composer={composer}
-            density={isMobile ? 'balanced' : 'spacious'}
-          >
-            <ChatMessageList density={isMobile ? 'balanced' : 'spacious'}>
-              {messages.map((message, index) => {
-                const isLastAssistant =
-                  index === messages.length - 1 && message.role === 'assistant';
-                const streamedStatus = messagePublicStatus(message);
-                const effectiveStatus = streamedStatus ?? (
-                  isLastAssistant && publicStatus?.kind === 'partial'
-                    ? publicStatus
-                    : null
-                );
-
-                return (
-                  <Message
-                    key={message.id}
-                    role={message.role}
-                    locale={locale}
-                    isStreaming={busy && isLastAssistant}
-                    status={effectiveStatus}
-                    onRetry={
-                      isLastAssistant && effectiveStatus?.retryable
-                        ? () => onRetry(message.id)
-                        : undefined
-                    }
-                  >
-                    {message.parts.reduce(
-                      (text, part) => (part.type === 'text' ? text + part.text : text),
-                      '',
-                    )}
-                  </Message>
-                );
-              })}
-
-              {busy && lastMessage?.role === 'user' && (
-                <ChatMessage sender="assistant" name={t(locale, 'chat.assistant')}>
-                  <ChatMessageBubble
-                    className="assistant-message-bubble is-streaming"
-                    variant="ghost"
-                  >
-                    <HStack gap={2} vAlign="center">
-                      <span className="thinking-dots" aria-hidden="true">
-                        <span />
-                        <span />
-                        <span />
-                      </span>
-                      <Text type="supporting" color="secondary">
-                        {t(locale, 'chat.thinking')}
-                      </Text>
-                    </HStack>
-                  </ChatMessageBubble>
-                </ChatMessage>
-              )}
-
-              {!busy && publicStatus && lastMessage?.role === 'user' && (
-                <VStack
-                  className="chat-degraded-state"
-                  as="section"
-                  gap={3}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <Text type="body">
-                    {publicStatusMessage(locale, publicStatus.kind)}
-                  </Text>
-                  <ProfileActions locale={locale} />
-                </VStack>
-              )}
-
-              {!busy && !publicStatus && lastMessage?.role === 'assistant' && followUpSuggestions.length > 0 && (
-                <VStack className="chat-followups" as="section" gap={2}>
-                  <Text type="supporting" color="secondary" weight="medium">
-                    {t(locale, 'chat.followupTitle')}
-                  </Text>
-                  <HStack gap={2} wrap="wrap">
-                    {followUpSuggestions.map((suggestion) => (
-                      <Button
-                        key={suggestion}
-                        className="chat-followup"
-                        label={suggestion}
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => onSubmitPrompt(suggestion)}
-                      />
-                    ))}
-                  </HStack>
-                </VStack>
-              )}
-            </ChatMessageList>
-          </ChatLayout>
-        ) : (
-          <RecruiterLanding
-            locale={locale}
-            composer={composer}
-            isMobile={isMobile}
-            onSubmitPrompt={onSubmitPrompt}
-          />
-        )}
-      </section>
-    </AppShell>
-  );
-}
-
 export function Chat() {
   const [locale, setLocale] = useState<Locale>('pt');
   const [input, setInput] = useState('');
   const [publicStatus, setPublicStatus] = useState<PublicChatStatus | null>(null);
   const [hasHydrated, setHasHydrated] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const submitLockRef = useRef(false);
   const [conversationId, setConversationId] = useState(createChatConversationId);
   const transport = useMemo(
@@ -277,9 +99,6 @@ export function Chat() {
         if (text.trim()) setPublicStatus({ kind: 'partial', retryable: false });
       },
     });
-  // Balanced density on small screens: the spacious inset costs ~48px of
-  // content width per message, which mobile can't spare.
-  const isMobile = useMediaQuery('(max-width: 760px)');
   const busy = status === 'submitted' || status === 'streaming';
   const hasMessages = messages.length > 0;
   const lastMessage = messages[messages.length - 1];
@@ -307,7 +126,7 @@ export function Chat() {
           else window.sessionStorage.removeItem(CHAT_SESSION_KEY);
         }
       } catch {
-        window.sessionStorage.removeItem(CHAT_SESSION_KEY);
+        return;
       } finally {
         setHasHydrated(true);
       }
@@ -338,13 +157,12 @@ export function Chat() {
 
   useEffect(() => {
     if (!hasHydrated || busy) return;
-    if (messages.length === 0) {
-      window.sessionStorage.removeItem(CHAT_SESSION_KEY);
-      return;
-    }
-
     const timer = window.setTimeout(() => {
       try {
+        if (messages.length === 0) {
+          window.sessionStorage.removeItem(CHAT_SESSION_KEY);
+          return;
+        }
         window.sessionStorage.setItem(CHAT_SESSION_KEY, JSON.stringify(messages));
       } catch {
         // Keep the chat usable if the browser storage quota is exhausted.
@@ -370,6 +188,7 @@ export function Chat() {
   function submitPrompt(value: string) {
     const text = value.trim();
     if (!text || busy || submitLockRef.current) return;
+    followLatest.current = true;
     submitLockRef.current = true;
     setPublicStatus(null);
     setInput('');
@@ -381,6 +200,7 @@ export function Chat() {
   function startNewConversation() {
     if (busy) stop();
     setMessages([]);
+    editor.current?.focus();
     setInput('');
     setPublicStatus(null);
     submitLockRef.current = false;
@@ -400,61 +220,200 @@ export function Chat() {
     void regenerate(messageId ? { messageId } : undefined);
   }
 
-  const composer = (
-    <ChatComposer
-      value={input}
-      onChange={setInput}
-      onSubmit={submitPrompt}
-      onStop={stop}
-      isStopShown={busy}
-      placeholder={t(locale, 'chat.placeholder')}
-      density="balanced"
-      isDisabled={busy}
-      input={<ChatComposerInput label={t(locale, 'chat.inputLabel')} />}
-      status={publicStatus ? {
-        type: 'error',
-        message: publicStatusMessage(locale, publicStatus.kind),
-      } : undefined}
-      sendActions={
-        publicStatus?.retryable ? (
-          <Button
-            label={t(locale, 'chat.errorAction')}
-            variant="ghost"
-            size="sm"
-            onClick={() => retryLastQuestion()}
-          />
-        ) : undefined
-      }
-      sendButton={
-        <Button
-          className="localized-chat-send"
-          label={t(locale, busy ? 'chat.stop' : 'chat.send')}
-          variant={busy ? 'secondary' : 'primary'}
-          size="md"
-          isIconOnly
-          icon={<Icon icon={busy ? 'stop' : 'arrowUp'} />}
-          isDisabled={!busy && input.trim().length === 0}
-          onClick={busy ? stop : () => submitPrompt(input)}
-        />
-      }
-    />
-  );
+  useEffect(() => {
+    const panel = transcript.current;
+    if (!panel || !followLatest.current) return;
+    const questions = panel.querySelectorAll<HTMLElement>('.interview-question');
+    const latest = questions.item(questions.length - 1);
+    panel.scrollTop = latest ? latest.offsetTop - 20 : panel.scrollHeight;
+  }, [messages, busy, publicStatus]);
 
   return (
-    <ChatView
-      locale={locale}
-      onLocaleChange={setLocale}
-      hasMessages={hasMessages}
-      onNewConversation={startNewConversation}
-      composer={composer}
-      isMobile={isMobile}
-      messages={messages}
-      busy={busy}
-      lastMessage={lastMessage}
-      publicStatus={publicStatus}
-      onRetry={retryLastQuestion}
-      followUpSuggestions={followUpSuggestions}
-      onSubmitPrompt={submitPrompt}
-    />
+    <main className="interview" data-started={hasMessages}>
+      <aside className="interview-profile">
+        <h1>Daniel <span>Trindade</span></h1>
+        <p>{t(locale, 'chat.role')}</p>
+        <ProfileActions locale={locale} />
+        <DistributedFlow locale={locale} />
+      </aside>
+      <section className="interview-room" aria-label={t(locale, 'chat.panelTitle')}>
+        <header className="interview-toolbar">
+          {hasMessages ? (
+            <button type="button" className="interview-reset" onClick={startNewConversation}>
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M12 4v16M4 12h16" />
+              </svg>
+              {t(locale, 'chat.newConversation')}
+            </button>
+          ) : (
+            <span className="interview-brand"><AppBrand kind="mark" />{t(locale, 'chat.portfolio')}</span>
+          )}
+          <div className="portfolio-languages">
+            {(['pt', 'en'] as const).map((language) => (
+              <button
+                type="button"
+                key={language}
+                lang={language}
+                aria-label={language === 'pt' ? 'Português' : 'English'}
+                aria-pressed={locale === language}
+                onClick={() => setLocale(language)}
+              >
+                {language.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </header>
+        {hasMessages ? (
+          <div
+            className="interview-transcript"
+            role="log"
+            aria-label={t(locale, 'chat.panelTitle')}
+            ref={transcript}
+            onScroll={({ currentTarget }) => {
+              followLatest.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop < 64;
+            }}
+          >
+            {messages.map((message) => {
+              const partial = message === lastMessage && publicStatus?.kind === 'partial';
+              return (
+                <Message
+                  key={message.id}
+                  role={message.role}
+                  locale={locale}
+                  isStreaming={busy && message === lastMessage && message.role === 'assistant'}
+                  status={messagePublicStatus(message) ?? (partial ? publicStatus : null)}
+                >
+                  {message.parts.map((part) => part.type === 'text' ? part.text : '').join('')}
+                </Message>
+              );
+            })}
+            <ChatActions
+              busy={busy}
+              lastMessage={lastMessage}
+              publicStatus={publicStatus}
+              locale={locale}
+              retryLastQuestion={retryLastQuestion}
+              followUpSuggestions={followUpSuggestions}
+              submitPrompt={submitPrompt}
+            />
+          </div>
+        ) : (
+          <RecruiterLanding locale={locale} onSubmitPrompt={submitPrompt} />
+        )}
+        <ChatComposer
+          editor={editor}
+          locale={locale}
+          input={input}
+          setInput={setInput}
+          busy={busy}
+          hasMessages={hasMessages}
+          submitPrompt={submitPrompt}
+          stop={stop}
+        />
+      </section>
+    </main>
+  );
+}
+
+type ChatComposerProps = {
+  editor: Ref<HTMLTextAreaElement>;
+  locale: Locale;
+  input: string;
+  setInput: (input: string) => void;
+  busy: boolean;
+  hasMessages: boolean;
+  submitPrompt: (question: string) => void;
+  stop: () => void;
+};
+
+function ChatComposer({
+  editor, locale, input, setInput, busy, hasMessages, submitPrompt, stop,
+}: ChatComposerProps) {
+  return (
+    <footer className="interview-footer">
+      <form
+        className="interview-composer"
+        aria-label={t(locale, 'chat.composerLabel')}
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitPrompt(input);
+        }}
+      >
+        <textarea
+          ref={editor}
+          rows={1}
+          aria-label={t(locale, 'chat.inputLabel')}
+          placeholder={t(locale, 'chat.placeholder')}
+          value={input}
+          readOnly={busy}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              submitPrompt(input);
+            }
+          }}
+        />
+        {busy ? (
+          <button key="stop" type="button" aria-label={t(locale, 'chat.stop')} onClick={() => stop()}>
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+              <rect x="5" y="5" width="14" height="14" rx="2" />
+            </svg>
+          </button>
+        ) : (
+          <button key="send" type="submit" aria-label={t(locale, 'chat.send')} disabled={!input.trim()}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 20V4m-7 7 7-7 7 7" />
+            </svg>
+          </button>
+        )}
+      </form>
+      {!hasMessages && <p>{t(locale, 'chat.telemetryNotice')}</p>}
+    </footer>
+  );
+}
+
+type ChatActionsProps = {
+  busy: boolean;
+  lastMessage?: PortfolioUIMessage;
+  publicStatus: PublicChatStatus | null;
+  locale: Locale;
+  retryLastQuestion: (messageId?: string) => void;
+  followUpSuggestions: string[];
+  submitPrompt: (question: string) => void;
+};
+
+function ChatActions({
+  busy, lastMessage, publicStatus, locale, retryLastQuestion, followUpSuggestions, submitPrompt,
+}: ChatActionsProps) {
+  if (busy) {
+    return lastMessage?.role === 'user'
+      ? <p className="interview-thinking"><StackMark />{t(locale, 'chat.thinking')}</p>
+      : null;
+  }
+
+  if (publicStatus) {
+    const messageId = lastMessage?.role === 'assistant' ? lastMessage.id : undefined;
+    return (
+      <div className="interview-error" role="status">
+        {lastMessage?.role === 'user' && publicStatusMessage(locale, publicStatus.kind)}
+        {publicStatus.retryable && (
+          <button type="button" onClick={() => retryLastQuestion(messageId)}>
+            {t(locale, 'chat.retry')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (lastMessage?.role !== 'assistant' || !followUpSuggestions.length) return null;
+
+  return (
+    <section className="interview-followups">
+      <h3>{t(locale, 'chat.followupTitle')}</h3>
+      {followUpSuggestions.map((question) => (
+        <button key={question} type="button" onClick={() => submitPrompt(question)}>{question}</button>
+      ))}
+    </section>
   );
 }

@@ -1,25 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Bricolage_Grotesque, Geist, Geist_Mono } from 'next/font/google';
+import { DM_Sans, Geist_Mono, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-});
-
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-});
-
-// Display face, used only at heading sizes. Its squared bowls and tight
-// apertures give the name a shape Geist alone never had; body text stays Geist.
-const bricolage = Bricolage_Grotesque({
-  variable: '--font-bricolage',
-  subsets: ['latin'],
-  display: 'swap',
-});
+const body = DM_Sans({ subsets: ['latin'], variable: '--portfolio-body' });
+const display = Space_Grotesk({ subsets: ['latin'], variable: '--portfolio-display' });
+const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' });
 
 // viewport-fit=cover lets the chat fill notched screens; safe-area padding
 // in globals.css keeps the composer above the home indicator.
@@ -27,11 +13,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  // Paints the mobile browser chrome the same paper/ink as the page instead of
-  // leaving a light bar above a dark app.
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F0EFEC' },
-    { media: '(prefers-color-scheme: dark)', color: '#16151A' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f9fe' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a1020' },
   ],
 };
 
@@ -60,11 +44,6 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/',
   },
-  icons: {
-    icon: '/favicon.svg',
-    shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
-  },
   openGraph: {
     title: metadataTitle,
     description: metadataDescription,
@@ -88,7 +67,7 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} ${bricolage.variable} h-full antialiased`}
+      className={`${body.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
     >
       <body className="min-h-full">
         <Providers>{children}</Providers>

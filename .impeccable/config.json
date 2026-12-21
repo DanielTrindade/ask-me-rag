@@ -1,0 +1,18 @@
+{
+  "buildPath": "comp",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "app/globals.css"
+        ],
+        "createdAt": "2026-12-21T16:46:03.896Z",
+        "reason": "Revisão do Codex: .observability-table tbody tr.is-selected td:first-child marca a linha selecionada em uma tabela administrativa, sem caixa arredondada. Estilo anterior à reformulação do chat."
+      }
+    ]
+  }
+}

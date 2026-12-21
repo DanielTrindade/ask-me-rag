@@ -73,7 +73,7 @@ export const DEFAULT_CHAT_USAGE_CONFIG: ChatUsageConfig = {
     ragMaxChunks: 6,
   },
   cache: {
-    responseEnabled: false,
+    responseEnabled: true,
     responseTtlSeconds: 86_400,
   },
   groundedness: {
