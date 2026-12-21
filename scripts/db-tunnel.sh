@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Abre um túnel IAP até o Postgres da VM e executa o comando recebido com ele aberto.
-# Uso: bash scripts/db-tunnel.sh <comando> [args...]
-# Sem comando, mantém o túnel aberto até Ctrl+C.
 set -euo pipefail
 
 PROJECT_ID="${GCP_PROJECT_ID:-ask-me-rag}"

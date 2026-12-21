@@ -1,5 +1,4 @@
 #!/bin/bash
-# Roda a cada boot da VM (Container-Optimized OS). O estado vive só no disco de dados.
 set -euo pipefail
 
 METADATA="http://metadata.google.internal/computeMetadata/v1"
@@ -13,6 +12,10 @@ json_field() { tr -d '\n' | sed -nE "s/.*\"$1\": *\"([^\"]+)\".*/\1/p"; }
 IMAGE="$(metadata instance/attributes/postgres-image)"
 SECRET="$(metadata instance/attributes/admin-password-secret)"
 PROJECT_ID="$(metadata project/project-id)"
+
+# Um container antigo iniciado pelo Docker antes deste script cria diretórios no lugar dos mounts.
+docker rm -f postgres >/dev/null 2>&1 || true
+rm -rf "$RUN_DIR"
 
 blkid "$DEVICE" >/dev/null 2>&1 || mkfs.ext4 -q -m 0 "$DEVICE"
 mkdir -p "$MOUNT"
@@ -29,13 +32,12 @@ export HOME="$RUN_DIR"
 docker-credential-gcr configure-docker --registries="${IMAGE%%/*}"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE"
 
-docker stop -t 60 postgres >/dev/null 2>&1 || true
-docker rm postgres >/dev/null 2>&1 || true
-docker run -d --name postgres --restart=always \
+# on-failure: o Docker não religa o container no boot, antes de o disco de dados estar montado.
+docker run -d --name postgres --restart=on-failure \
   --publish 5432:5432 --memory=700m --shm-size=128m \
   --log-driver=json-file --log-opt max-size=10m --log-opt max-file=3 \
-  --volume "$MOUNT:/var/lib/postgresql/data" \
-  --volume "$RUN_DIR/admin-password:/run/secrets/admin-password:ro" \
+  --mount "type=bind,source=$MOUNT,target=/var/lib/postgresql/data" \
+  --mount "type=bind,source=$RUN_DIR/admin-password,target=/run/secrets/admin-password,readonly" \
   --env PGDATA=/var/lib/postgresql/data/pgdata \
   --env POSTGRES_DB=ask_me_rag \
   --env POSTGRES_PASSWORD_FILE=/run/secrets/admin-password \

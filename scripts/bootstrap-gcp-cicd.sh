@@ -92,10 +92,10 @@ for secret in groq-api-key admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECR
 done
 
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:$GITHUB_SA" --role=roles/cloudbuild.builds.editor --quiet
+  --member="serviceAccount:$GITHUB_SA" --role=roles/cloudbuild.builds.editor --condition=None --quiet
 for role in roles/artifactregistry.reader roles/iam.serviceAccountViewer roles/run.viewer roles/secretmanager.viewer roles/serviceusage.serviceUsageViewer; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-    --member="serviceAccount:$GITHUB_SA" --role="$role" --quiet
+    --member="serviceAccount:$GITHUB_SA" --role="$role" --condition=None --quiet
 done
 
 gcloud storage buckets add-iam-policy-binding "gs://$STAGING_BUCKET" \
@@ -122,7 +122,7 @@ gcloud storage buckets update "gs://$STAGING_BUCKET" \
   --lifecycle-file="$(dirname "$0")/cloudbuild-staging-lifecycle.json" --quiet
 for role in roles/cloudscheduler.admin roles/logging.logWriter roles/run.admin roles/secretmanager.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-    --member="serviceAccount:$BUILD_SA" --role="$role" --quiet
+    --member="serviceAccount:$BUILD_SA" --role="$role" --condition=None --quiet
 done
 for service_account in "$RUNTIME_SA" "$RETENTION_JOB_SA" "$RETENTION_SCHEDULER_SA"; do
   gcloud iam service-accounts add-iam-policy-binding "$service_account" \

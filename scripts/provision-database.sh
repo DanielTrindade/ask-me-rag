@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Cria (ou completa) a infraestrutura do Postgres na VM e2-micro. Idempotente.
-# Uso: bash scripts/provision-database.sh
 set -euo pipefail
 
 PROJECT_ID="${GCP_PROJECT_ID:-ask-me-rag}"
@@ -13,9 +11,7 @@ DB_IP="${DB_INTERNAL_IP:-10.10.0.10}"
 INSTANCE="${DB_INSTANCE:-ask-me-rag-db}"
 DATA_DISK="${DB_DATA_DISK:-ask-me-rag-db-data}"
 IMAGE_REPOSITORY="${DB_IMAGE_REPOSITORY:-ask-me-rag-db}"
-SOURCE_IMAGE="${DB_SOURCE_IMAGE:-pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061}"
 ADMIN_SECRET="${DB_ADMIN_PASSWORD_SECRET:-db-admin-password}"
-APP_SECRET="${DB_APP_PASSWORD_SECRET:-db-app-password}"
 URL_SECRET="${DATABASE_URL_SECRET:-database-url}"
 VM_SA="${DB_VM_SERVICE_ACCOUNT:-ask-me-db-vm}@${PROJECT_ID}.iam.gserviceaccount.com"
 GITHUB_SA="${GITHUB_DEPLOY_SERVICE_ACCOUNT:-github-deploy}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -24,17 +20,20 @@ RUNTIME_SA="${RUNTIME_SERVICE_ACCOUNT:-ask-me-rag-sa}@${PROJECT_ID}.iam.gservice
 RETENTION_JOB_SA="${RETENTION_JOB_SERVICE_ACCOUNT:-ask-me-retention-job}@${PROJECT_ID}.iam.gserviceaccount.com"
 IAP_RANGE="35.235.240.0/20"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Mesma imagem dos testes, para produção e CI não divergirem.
+SOURCE_IMAGE="$(sed -n 's/^FROM //p' "$ROOT/db/test.Dockerfile" | tr -d '\r')"
 
 export CLOUDSDK_CORE_PROJECT="$PROJECT_ID" CLOUDSDK_CORE_DISABLE_PROMPTS=1
 
 exists() { "$@" >/dev/null 2>&1; }
 
-ensure_password_secret() {
-  local name="$1"
+ensure_generated_secret() {
+  local name="$1" prefix="$2" suffix="$3"
   exists gcloud secrets describe "$name" \
     || gcloud secrets create "$name" --replication-policy=automatic
   if [[ -z "$(gcloud secrets versions list "$name" --filter='state=ENABLED' --limit=1 --format='value(name)')" ]]; then
-    openssl rand -hex 32 | tr -d '\r\n' | gcloud secrets versions add "$name" --data-file=- >/dev/null
+    printf '%s%s%s' "$prefix" "$(openssl rand -hex 32 | tr -d '\r\n')" "$suffix" \
+      | gcloud secrets versions add "$name" --data-file=- >/dev/null
     echo "Generated the first version of $name."
   fi
 }
@@ -64,15 +63,8 @@ exists gcloud compute addresses describe "${INSTANCE}-ip" --region="$REGION" \
 
 exists gcloud iam service-accounts describe "$VM_SA" \
   || gcloud iam service-accounts create "${VM_SA%%@*}" --display-name="Ask Me RAG database VM"
-ensure_password_secret "$ADMIN_SECRET"
-ensure_password_secret "$APP_SECRET"
-exists gcloud secrets describe "$URL_SECRET" \
-  || gcloud secrets create "$URL_SECRET" --replication-policy=automatic
-if [[ -z "$(gcloud secrets versions list "$URL_SECRET" --filter='state=ENABLED' --limit=1 --format='value(name)')" ]]; then
-  printf 'postgresql://ask_me_app:%s@%s:5432/ask_me_rag' \
-    "$(gcloud secrets versions access latest --secret="$APP_SECRET")" "$DB_IP" \
-    | gcloud secrets versions add "$URL_SECRET" --data-file=- >/dev/null
-fi
+ensure_generated_secret "$ADMIN_SECRET" "" ""
+ensure_generated_secret "$URL_SECRET" "postgresql://ask_me_app:" "@${DB_IP}:5432/ask_me_rag"
 
 exists gcloud artifacts repositories describe "$IMAGE_REPOSITORY" --location="$REGION" \
   || gcloud artifacts repositories create "$IMAGE_REPOSITORY" --location="$REGION" \
@@ -103,7 +95,12 @@ gcloud compute networks subnets add-iam-policy-binding "$SUBNET" --region="$REGI
 
 exists gcloud compute disks describe "$DATA_DISK" --zone="$ZONE" \
   || gcloud compute disks create "$DATA_DISK" --zone="$ZONE" --type=pd-standard --size=10GB
-if ! exists gcloud compute instances describe "$INSTANCE" --zone="$ZONE"; then
+metadata="postgres-image=$POSTGRES_IMAGE,admin-password-secret=$ADMIN_SECRET,enable-oslogin=TRUE"
+startup="startup-script=$ROOT/infra/database/startup.sh"
+if exists gcloud compute instances describe "$INSTANCE" --zone="$ZONE"; then
+  gcloud compute instances add-metadata "$INSTANCE" --zone="$ZONE" \
+    --metadata="$metadata" --metadata-from-file="$startup"
+else
   gcloud compute instances create "$INSTANCE" --zone="$ZONE" --machine-type=e2-micro \
     --image-family=cos-stable --image-project=cos-cloud \
     --boot-disk-type=pd-standard --boot-disk-size=10GB \
@@ -111,9 +108,10 @@ if ! exists gcloud compute instances describe "$INSTANCE" --zone="$ZONE"; then
     --network-interface="subnet=$SUBNET,private-network-ip=$DB_IP,no-address" \
     --service-account="$VM_SA" --scopes=cloud-platform --tags=postgres \
     --shielded-secure-boot --maintenance-policy=MIGRATE \
-    --metadata="postgres-image=$POSTGRES_IMAGE,admin-password-secret=$ADMIN_SECRET,enable-oslogin=TRUE" \
-    --metadata-from-file="startup-script=$ROOT/infra/database/startup.sh"
+    --metadata="$metadata" --metadata-from-file="$startup"
 fi
+gcloud compute instances add-iam-policy-binding "$INSTANCE" --zone="$ZONE" \
+  --member="serviceAccount:$GITHUB_SA" --role=roles/compute.viewer >/dev/null
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$GITHUB_SA" --role=roles/iap.tunnelResourceAccessor \
   --condition='expression=destination.port == 5432,title=postgres-only' >/dev/null
