@@ -133,7 +133,7 @@ export function buildSystemPrompt(
   ].join('\n');
 }
 
-const DEFAULT_MATCH_COUNT = 3;
+const DEFAULT_MATCH_COUNT = 6;
 const MAX_MATCH_COUNT = 8;
 /** Calibrado com perguntas reais: no portfólio, o melhor trecho fica acima de 0,57; fora dele, abaixo. */
 const MIN_SIMILARITY = 0.57;

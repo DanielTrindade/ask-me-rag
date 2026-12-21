@@ -154,6 +154,7 @@ export function chunkText(
 }
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /**
  * Divide por seções e prefixa cada trecho com o caminho de títulos, para que o
@@ -164,28 +165,37 @@ export function chunkMarkdown(text: string, opts: { size?: number } = {}): Chunk
   const headings: string[] = [];
   const contents: string[] = [];
   let body: string[] = [];
+  let openFence: string | null = null;
 
-  function flushSection() {
+  function flushSection(nextDepth: number) {
     const section = body.join('\n');
     body = [];
     const prefix = headings.filter(Boolean).join(' > ');
+    const isLeaf = nextDepth <= headings.length;
+    if (!section.trim() && prefix && isLeaf) contents.push(prefix);
     for (const { content } of chunkText(section, { size, overlap: 0 })) {
       contents.push(prefix ? `${prefix}\n\n${content}` : content);
     }
   }
 
   for (const line of text.split(/\r?\n/)) {
-    const heading = HEADING.exec(line);
+    const fence = FENCE.exec(line)?.[1];
+    if (openFence) {
+      if (fence?.startsWith(openFence)) openFence = null;
+    } else if (fence) {
+      openFence = fence;
+    }
+    const heading = openFence ? null : HEADING.exec(line);
     if (!heading) {
       body.push(line);
       continue;
     }
-    flushSection();
     const depth = heading[1].length;
+    flushSection(depth);
     headings.length = depth - 1;
     headings[depth - 1] = heading[2];
   }
-  flushSection();
+  flushSection(0);
 
   return contents.map((content, index) => ({ content, index }));
 }

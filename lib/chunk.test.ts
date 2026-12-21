@@ -101,6 +101,24 @@ describe('chunkMarkdown', () => {
     ]);
   });
 
+  it('preserva itens que só têm título, sem duplicar os títulos pai', () => {
+    const text = '# CV\n## Certificações\n### AWS\n### Azure\n## Contato\nE-mail.\n## Idiomas';
+    expect(chunkMarkdown(text).map(({ content }) => content)).toEqual([
+      'CV > Certificações > AWS',
+      'CV > Certificações > Azure',
+      'CV > Contato\n\nE-mail.',
+      'CV > Idiomas',
+    ]);
+  });
+
+  it('não trata comentário em bloco de código como título', () => {
+    const text = '# Projeto\n## Uso\n````bash\n# instala\n```\n# roda\n````\n## Resultados\nMais rápido.';
+    expect(chunkMarkdown(text).map(({ content }) => content)).toEqual([
+      'Projeto > Uso\n\n````bash\n# instala\n```\n# roda\n````',
+      'Projeto > Resultados\n\nMais rápido.',
+    ]);
+  });
+
   it('repete o prefixo quando uma seção excede o tamanho', () => {
     const chunks = chunkMarkdown(`## Projetos\n${'Uma frase curta. '.repeat(40)}`, { size: 200 });
     expect(chunks.length).toBeGreaterThan(1);

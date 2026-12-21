@@ -205,7 +205,7 @@ describe('buildRetrievedContext', () => {
       { content: 'mais relevante', rank: 0.9, metadata: { source: 'a.md' } },
       { content: 'relevante dois', rank: 0.8, metadata: { source: 'b.md' } },
       { content: 'relevante três', rank: 0.7, metadata: { source: 'c.md' } },
-    ]);
+    ], { maxChunks: 3 });
     expect(result.context).toContain('mais relevante');
     expect(result.context).not.toContain('menos relevante');
     expect(result.sources).toEqual([
@@ -253,7 +253,7 @@ describe('retrieveContext', () => {
       query_expansion: expect.stringContaining('experiência profissional'),
       query_language: 'portuguese',
       query_embedding: [0.1, 0.2],
-      match_count: 3,
+      match_count: 6,
       min_similarity: expect.any(Number),
     });
   });
