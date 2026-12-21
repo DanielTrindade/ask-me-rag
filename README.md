@@ -207,7 +207,7 @@ Depois do merge, o job `Deploy production` só inicia se os dois gates passarem 
 5. testa `/api/health` na candidata;
 6. confirma que o SHA ainda é o HEAD de `main`, promove 100% do tráfego e testa a URL pública;
 7. restaura automaticamente a revisão anterior se a verificação pós-promoção falhar;
-8. cria ou atualiza o job diário e o scheduler de retenção da observabilidade.
+8. na promoção, atualiza o job diário e o scheduler de retenção para usar o mesmo banco da revisão com tráfego.
 
 ### Bootstrap único
 
@@ -242,6 +242,13 @@ Toda mudança deve seguir expand/contract para que a revisão nova e a anterior 
 ### Promoção manual e rollback
 
 O workflow `Promote existing image` promove uma imagem já publicada pelo SHA completo, sem rebuild, usando os mesmos smoke tests. Esse é o procedimento de emergência para retornar a um SHA conhecido.
+
+Ele não serve para SHAs anteriores à saída do Supabase: a revisão nova é criada sem as variáveis que aquele código exige. Para voltar a eles, devolva o tráfego a uma revisão existente, com o projeto Supabase ativo:
+
+```bash
+gcloud run services update-traffic ask-me-rag --project ask-me-rag --region us-central1 \
+  --to-revisions <revisão>=100
+```
 
 Se a candidata falhar, o tráfego permanece intacto. Se a falha ocorrer depois da promoção, o script devolve 100% do tráfego à revisão estável. Migrações não são revertidas automaticamente; corrija-as com uma nova migração compatível.
 

@@ -13,6 +13,7 @@ flowchart LR
 
 - A VM não tem IP externo. O Cloud Run chega por Direct VPC egress (`--vpc-egress=private-ranges-only`); pessoas e CI, por túnel IAP.
 - O sistema é o Container-Optimized OS. A cada boot, `infra/database/startup.sh` monta o disco de dados e sobe o container do Postgres.
+- O Docker não religa o container sozinho no boot: ele só pode subir depois que o disco de dados estiver montado.
 - Todo o estado fica no disco `ask-me-rag-db-data`. A VM pode ser apagada e recriada sem perder dados.
 - A imagem é fixada por digest e copiada para o Artifact Registry `ask-me-rag-db`, porque a VM não alcança o Docker Hub.
 
@@ -23,9 +24,9 @@ bash scripts/provision-database.sh
 PROVISION_APP_LOGIN=true bash scripts/setup-db.sh
 ```
 
-Os dois scripts são idempotentes. O primeiro cria rede, disco, VM, permissões e os segredos `db-admin-password`, `db-app-password` e `database-url`. O segundo aplica as migrações e cria o login `ask_me_app`, que só tem os privilégios do papel `app_runtime`.
+Os dois scripts são idempotentes. O primeiro cria rede, disco, VM, permissões e os segredos `db-admin-password` e `database-url`. O segundo aplica as migrações e cria o login `ask_me_app`, que só tem os privilégios do papel `app_runtime`.
 
-Para mudar a imagem ou o script de boot, atualize os metadados da VM (`postgres-image`, `startup-script`) com `gcloud compute instances add-metadata` e reinicie-a.
+Para mudar a imagem (`db/test.Dockerfile`) ou o script de boot, publique a imagem nova no Artifact Registry, rode `provision-database.sh` de novo e reinicie a VM com `gcloud compute instances reset ask-me-rag-db --zone us-central1-a`. O banco volta em cerca de 40 segundos.
 
 ## Acesso manual
 
@@ -44,7 +45,7 @@ bash scripts/setup-db.sh                          # aplica
 npm run db:test                                   # aplica e testa (pgTAP) em um banco descartável
 ```
 
-O deploy aplica as migrações antes de criar a revisão candidata. Por isso, toda mudança segue **expand/contract**: primeiro adicione, depois publique o código, e só remova o contrato antigo quando nenhuma revisão ativa depender dele. Migrações aplicadas não são editadas nem revertidas; corrija com uma nova.
+O deploy aplica as migrações antes de criar a revisão candidata. Por isso, toda mudança segue **expand/contract**: primeiro adicione, depois publique o código, e só remova o contrato antigo quando nenhuma revisão ativa depender dele. Funções `security definer` usam `set search_path = public, pg_temp`; os testes conferem. Migrações aplicadas não são editadas nem revertidas; corrija com uma nova.
 
 ## Busca híbrida
 

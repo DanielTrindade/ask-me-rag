@@ -1,6 +1,6 @@
 # Runbook — controle de uso de IA
 
-Este runbook cobre o Groq para chat e o PostgreSQL Full-Text Search para recuperação. Os limites internos da aplicação são o teto operacional; alertas externos são avisos assíncronos e não interrompem consumo.
+Este runbook cobre o Groq para chat, os embeddings do Vertex AI e a busca híbrida no PostgreSQL. Os limites internos da aplicação são o teto operacional; alertas externos são avisos assíncronos e não interrompem consumo.
 
 ## Fluxo de uma pergunta
 
@@ -14,7 +14,7 @@ O fluxo final é `FAQ determinística` ou `cache válido`; em cache miss, `guard
 - **Fora do escopo com correspondência acidental na busca:** uma chamada curta de classificação e nenhuma geração; a resposta é a recusa determinística de escopo.
 - **Resposta não fundamentada:** se o verificador de fundamentação reprovar a resposta ou falhar, ela é substituída pela recusa determinística de fontes (falha fechada), sem entregar o conteúdo original.
 - **Falha do classificador:** erro, timeout ou saída inválida fecha em `503 temporarily_unavailable` e nunca chega ao gerador. O mesmo vale para falha do RAG.
-- Tokens, tentativas e custo registrados na telemetria incluem a classificação, a geração (com retries) e a verificação de fundamentação. `provider_attempts` conta chamadas reais ao provider (0..5); a migração `0010` ampliou o limite no banco para acomodar o fluxo verificado.
+- Tokens, tentativas e custo registrados na telemetria incluem a classificação, a geração (com retries) e a verificação de fundamentação. `provider_attempts` conta chamadas reais ao provider (0..5), limite que o banco também impõe.
 - As recusas determinísticas não emitem o part `data-chat-status`, preservando a neutralidade da resposta; a resposta de contato já traz os links públicos como Markdown.
 
 ## Avaliação real do classificador de escopo
@@ -50,7 +50,7 @@ O catálogo versionado em `lib/ai/pricing.ts` estima custos de geração para GP
 - `CHAT_HISTORY_TOKEN_BUDGET`, `CHAT_RAG_TOKEN_BUDGET` e `CHAT_MAX_OUTPUT_TOKENS`;
 - `CHAT_LLM_KILL_SWITCH=true` para interromper novas gerações sem derrubar FAQs determinísticas.
 
-Revise separadamente as cotas do Groq. A recuperação textual é executada pelo PostgreSQL e não consome cota de nenhum provider externo de IA.
+Revise separadamente as cotas do Groq. Cada pergunta que chega à recuperação gera uma chamada de embedding no Vertex AI; se ela falhar ou a cota acabar, a busca segue só com o ranking textual do PostgreSQL.
 
 ## Incidentes
 

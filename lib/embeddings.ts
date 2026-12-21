@@ -2,7 +2,7 @@ import 'server-only';
 
 import { GoogleAuth } from 'google-auth-library';
 
-export const EMBEDDING_MODEL = 'gemini-embedding-001';
+const EMBEDDING_MODEL = 'gemini-embedding-001';
 export const EMBEDDING_DIMENSION = 768;
 
 const DOCUMENT_BATCH_SIZE = 16;

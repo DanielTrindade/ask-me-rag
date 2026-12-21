@@ -5,10 +5,10 @@ import pg from 'pg';
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../db/migrations');
 const LOCK_KEY = 7_265_177;
-const APP_LOGIN = 'ask_me_app';
+export const APP_LOGIN = 'ask_me_app';
 
-export function listMigrations(directory = MIGRATIONS_DIR) {
-  return readdirSync(directory).filter((file) => /^\d{4}_[a-z0-9_]+\.sql$/.test(file)).sort();
+function listMigrations() {
+  return readdirSync(MIGRATIONS_DIR).filter((file) => /^\d{4}_[a-z0-9_]+\.sql$/.test(file)).sort();
 }
 
 async function appliedMigrations(client) {
@@ -25,8 +25,7 @@ async function ensureAppLogin(client, password) {
   await client.query(`grant app_runtime to ${APP_LOGIN}`);
 }
 
-/** @param {{ connectionString: string, dryRun?: boolean, appPassword?: string, log?: (message: string) => void }} options */
-export async function migrate({ connectionString, dryRun = false, appPassword, log = console.log }) {
+export async function migrate({ connectionString, dryRun = false, appPassword }) {
   const client = new pg.Client({ connectionString, connectionTimeoutMillis: 15_000 });
   await client.connect();
   try {
@@ -34,7 +33,7 @@ export async function migrate({ connectionString, dryRun = false, appPassword, l
     const applied = await appliedMigrations(client);
     const pending = listMigrations().filter((file) => !applied.has(file));
     if (dryRun) {
-      log(pending.length ? `Pending migrations: ${pending.join(', ')}` : 'No pending migrations.');
+      console.log(pending.length ? `Pending migrations: ${pending.join(', ')}` : 'No pending migrations.');
       return pending;
     }
 
@@ -51,10 +50,10 @@ export async function migrate({ connectionString, dryRun = false, appPassword, l
         await client.query('rollback');
         throw new Error(`Migration ${file} failed: ${error.message}`);
       }
-      log(`Applied ${file}`);
+      console.log(`Applied ${file}`);
     }
     if (appPassword) await ensureAppLogin(client, appPassword);
-    log(`Migrations up to date (${pending.length} applied).`);
+    console.log(`Migrations up to date (${pending.length} applied).`);
     return pending;
   } finally {
     await client.end();

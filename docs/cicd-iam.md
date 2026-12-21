@@ -6,7 +6,7 @@ O bootstrap idempotente está em `scripts/bootstrap-gcp-cicd.sh`. Ele configura 
 
 | Identidade | Responsabilidade | Acessos principais |
 | --- | --- | --- |
-| `github-deploy@…` | Trocar o OIDC do GitHub por credencial temporária, executar preflight e enviar builds | criar builds, ler metadados de Run, IAM, APIs, imagens e segredos, gravar no bucket de staging, abrir túnel IAP só na porta 5432, ler `db-admin-password` e atuar como `cloudbuild-deploy@…` |
+| `github-deploy@…` | Trocar o OIDC do GitHub por credencial temporária, executar preflight e enviar builds | criar builds, ler metadados de Run, IAM, APIs, imagens e segredos, gravar no bucket de staging, ler os metadados da VM do banco, abrir túnel IAP só na porta 5432, ler `db-admin-password` e atuar como `cloudbuild-deploy@…` |
 | `cloudbuild-deploy@…` | Construir, publicar, implantar e promover revisões e jobs | Artifact Registry writer, Cloud Run admin, Cloud Scheduler admin, logs, uso da sub-rede do banco e atuação como as identidades de runtime |
 | `ask-me-rag-sa@…` | Executar a aplicação | acessar somente os segredos da aplicação e das chaves de IP; gerar embeddings (`roles/aiplatform.user`) |
 | `ask-me-retention-job@…` | Executar a limpeza diária | acessar somente `database-url` |
@@ -18,7 +18,7 @@ O bootstrap cria os recursos de segredo caso não existam e gera automaticamente
 - `ask-me-chat-ip-hmac-key`;
 - `ask-me-chat-ip-encryption-keys`.
 
-`scripts/provision-database.sh` gera `db-admin-password`, `db-app-password` e `database-url`.
+`scripts/provision-database.sh` gera `db-admin-password` e `database-url`.
 
 Os segredos `groq-api-key` e `admin-password` exigem uma versão fornecida por um administrador. Os valores nunca são exibidos pelo bootstrap.
 

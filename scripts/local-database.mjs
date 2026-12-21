@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
-import { migrate } from './migrate.mjs';
+import { APP_LOGIN, migrate } from './migrate.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const IMAGE = 'ask-me-rag-db-test:pg17';
@@ -16,7 +16,7 @@ const DEV = { container: 'ask-me-rag-db-dev', port: 54329 };
 const TEST = { container: 'ask-me-rag-db-test', port: 54330 };
 
 const adminUrl = ({ port }) => `postgresql://postgres:${PASSWORD}@127.0.0.1:${port}/ask_me_rag`;
-const appUrl = ({ port }) => `postgresql://ask_me_app:${PASSWORD}@127.0.0.1:${port}/ask_me_rag`;
+const appUrl = ({ port }) => `postgresql://${APP_LOGIN}:${PASSWORD}@127.0.0.1:${port}/ask_me_rag`;
 
 function docker(args, options = {}) {
   const result = spawnSync('docker', args, { cwd: root, encoding: 'utf8', ...options });
@@ -130,7 +130,7 @@ try {
       docker(['rm', '--force', TEST.container]);
     }
   } else if (command === 'stop') {
-    docker(['rm', '--force', DEV.container]);
+    docker(['stop', DEV.container]);
   } else {
     throw new Error('Uso: node scripts/local-database.mjs <dev|setup|test|stop>');
   }

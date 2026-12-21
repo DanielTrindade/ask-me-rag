@@ -39,14 +39,13 @@ function buildCall(name: string, args: FunctionArgs) {
   };
 }
 
-/** Chama uma função SQL que retorna um único valor (jsonb, escalar ou void). */
 export async function callFunction(name: string, args: FunctionArgs = {}): Promise<unknown> {
   const { call, values } = buildCall(name, args);
   const { rows } = await getPool().query(`select ${call} as value`, values);
   return rows[0]?.value ?? null;
 }
 
-/** Chama uma função SQL que retorna linhas; datas chegam como texto ISO, sem perder microssegundos. */
+// to_jsonb mantém os microssegundos das datas, que o tipo Date perderia e o cursor de paginação usa.
 export async function callTableFunction<Row>(name: string, args: FunctionArgs = {}): Promise<Row[]> {
   const { call, values } = buildCall(name, args);
   const { rows } = await getPool().query(`select to_jsonb(result) as value from ${call} as result`, values);
