@@ -23,7 +23,8 @@ SUBNET="${DB_SUBNET:-ask-me-rag-${REGION}}"
 BUILD_LABEL="${BUILD_ID:-manual}"
 GCLOUD_BIN="${GCLOUD_BIN:-gcloud}"
 CURL_BIN="${CURL_BIN:-curl}"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+# A imagem cloud-sdk:slim deixou de expor python3 no PATH; o gcloud traz o seu.
+PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 || "$GCLOUD_BIN" info --format='value(basic.python_location)')}"
 SMOKE_TEST_BIN="${SMOKE_TEST_BIN:-scripts/smoke-test.sh}"
 
 [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid Git SHA." >&2; exit 2; }
