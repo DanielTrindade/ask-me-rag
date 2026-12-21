@@ -32,7 +32,7 @@ export function checkAiConfig(env = process.env) {
   oneOf('CHAT_GOVERNANCE_MODE', mode, ['off', 'shadow', 'enforce']);
   boolean('CHAT_LLM_KILL_SWITCH', 'false');
   boolean('CHAT_GOVERNANCE_EMERGENCY_BYPASS', 'false');
-  boolean('CHAT_RESPONSE_CACHE_ENABLED', 'false');
+  boolean('CHAT_RESPONSE_CACHE_ENABLED', 'true');
 
   const perMinute = integer('CHAT_VISITOR_PER_MINUTE_LIMIT', 4, 1, 4_000);
   const visitorDaily = integer('CHAT_VISITOR_DAILY_LIMIT', 50, 1, 100_000);

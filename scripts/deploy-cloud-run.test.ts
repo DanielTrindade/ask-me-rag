@@ -86,7 +86,7 @@ describeOnUnix('scripts/deploy-cloud-run.sh', () => {
     expect(result.status).toBe(0);
     expect(calls).toContain('run deploy ask-me-rag');
     expect(calls).toContain(
-      '--update-env-vars=CHAT_LLM_PROVIDER=groq,CHAT_GOVERNANCE_MODE=off,CHAT_OBSERVABILITY_ENABLED=true,CHAT_TRUSTED_PROXY_HOPS=1',
+      '--update-env-vars=CHAT_LLM_PROVIDER=groq,CHAT_GOVERNANCE_MODE=off,CHAT_OBSERVABILITY_ENABLED=true,CHAT_TRUSTED_PROXY_HOPS=1,CHAT_RESPONSE_CACHE_ENABLED=true',
     );
     expect(calls).toContain(
       '--remove-env-vars=NEXT_PUBLIC_SUPABASE_URL,LLM_PROVIDER,GOOGLE_MODEL,EMBEDDING_PROVIDER,EMBEDDING_MODEL,EMBEDDING_DIMENSION,GOOGLE_VERTEX_PROJECT,GOOGLE_VERTEX_LOCATION,EMBEDDING_VERTEX_PROJECT,EMBEDDING_VERTEX_LOCATION',
@@ -133,6 +133,15 @@ describeOnUnix('scripts/deploy-cloud-run.sh', () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('CHAT_TRUSTED_PROXY_HOPS');
     expect(calls).toBe('');
+  });
+
+  it('allows disabling the response cache and rejects invalid values', () => {
+    const disabled = runDeploy([0], { CHAT_RESPONSE_CACHE_ENABLED: 'false' });
+    expect(disabled.result.status).toBe(0);
+    expect(disabled.calls).toContain('CHAT_RESPONSE_CACHE_ENABLED=false');
+    const invalid = runDeploy([0], { CHAT_RESPONSE_CACHE_ENABLED: 'invalid' });
+    expect(invalid.result.status).toBe(2);
+    expect(invalid.calls).toBe('');
   });
 
   it('supports a gradual traffic split', () => {

@@ -134,7 +134,7 @@ Veja [banco de dados e busca](docs/database.md), [providers de IA](docs/ai-provi
 | `CHAT_QUOTA_RESET_TIME_ZONE` | IANA timezone for the daily reset | `America/Los_Angeles` |
 | `CHAT_HISTORY_TOKEN_BUDGET` / `CHAT_RAG_TOKEN_BUDGET` | Input sub-budgets | `4000` / `2000` |
 | `CHAT_TOTAL_INPUT_TOKEN_BUDGET` / `CHAT_MAX_OUTPUT_TOKENS` | Total input/output budgets | `8000` / `500` |
-| `CHAT_RESPONSE_CACHE_ENABLED` / `CHAT_RESPONSE_CACHE_TTL_SECONDS` | Persistent response cache flag and TTL | `false` / `86400` |
+| `CHAT_RESPONSE_CACHE_ENABLED` / `CHAT_RESPONSE_CACHE_TTL_SECONDS` | Persistent first-turn response cache and TTL in seconds | `true` / `86400` |
 | `CHAT_GROUNDEDNESS_ENABLED` / `CHAT_INJECTION_GUARD_ENABLED` | Defesas contra injeção de prompt (verificação de fundamentação e guarda por regras) | `true` / `true` |
 | `TYPESAFE_API_KEY` / `TYPESAFE_MODEL` | Chave e modelo fixo dos guardrails Jev; sem a chave, os estágios Jev ficam desligados | (secret) / `jev-1.13.0` |
 | `CHAT_JEV_SHADOW` | Roda os estágios Jev só registrando sinais (`[chat-guard]`), sem mudar respostas | `false` |
