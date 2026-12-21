@@ -2,7 +2,7 @@
 
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { AppBrand } from '@/components/brand/app-brand';
 import { useToast } from '@/components/ui/toast';
 import {
@@ -287,72 +287,133 @@ export function Chat() {
                 </Message>
               );
             })}
-            {busy && lastMessage?.role === 'user' && (
-              <p className="interview-thinking"><StackMark />{t(locale, 'chat.thinking')}</p>
-            )}
-            {!busy && publicStatus && (
-              <div className="interview-error" role="status">
-                {lastMessage?.role === 'user' && publicStatusMessage(locale, publicStatus.kind)}
-                {publicStatus.retryable && (
-                  <button type="button" onClick={() => retryLastQuestion(lastMessage?.role === 'assistant' ? lastMessage.id : undefined)}>
-                    {t(locale, 'chat.retry')}
-                  </button>
-                )}
-              </div>
-            )}
-            {!busy && !publicStatus && lastMessage?.role === 'assistant' && followUpSuggestions.length > 0 && (
-              <section className="interview-followups">
-                <h3>{t(locale, 'chat.followupTitle')}</h3>
-                {followUpSuggestions.map((question) => (
-                  <button key={question} type="button" onClick={() => submitPrompt(question)}>{question}</button>
-                ))}
-              </section>
-            )}
+            <ChatActions
+              busy={busy}
+              lastMessage={lastMessage}
+              publicStatus={publicStatus}
+              locale={locale}
+              retryLastQuestion={retryLastQuestion}
+              followUpSuggestions={followUpSuggestions}
+              submitPrompt={submitPrompt}
+            />
           </div>
         ) : (
           <RecruiterLanding locale={locale} onSubmitPrompt={submitPrompt} />
         )}
-        <footer className="interview-footer">
-          <form
-            className="interview-composer"
-            aria-label={t(locale, 'chat.composerLabel')}
-            onSubmit={(event) => {
-              event.preventDefault();
-              submitPrompt(input);
-            }}
-          >
-            <textarea
-              ref={editor}
-              rows={1}
-              aria-label={t(locale, 'chat.inputLabel')}
-              placeholder={t(locale, 'chat.placeholder')}
-              value={input}
-              readOnly={busy}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  submitPrompt(input);
-                }
-              }}
-            />
-            {busy ? (
-              <button key="stop" type="button" aria-label={t(locale, 'chat.stop')} onClick={() => stop()}>
-                <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
-                  <rect x="5" y="5" width="14" height="14" rx="2" />
-                </svg>
-              </button>
-            ) : (
-              <button key="send" type="submit" aria-label={t(locale, 'chat.send')} disabled={!input.trim()}>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M12 20V4m-7 7 7-7 7 7" />
-                </svg>
-              </button>
-            )}
-          </form>
-          {!hasMessages && <p>{t(locale, 'chat.telemetryNotice')}</p>}
-        </footer>
+        <ChatComposer
+          editor={editor}
+          locale={locale}
+          input={input}
+          setInput={setInput}
+          busy={busy}
+          hasMessages={hasMessages}
+          submitPrompt={submitPrompt}
+          stop={stop}
+        />
       </section>
     </main>
+  );
+}
+
+type ChatComposerProps = {
+  editor: Ref<HTMLTextAreaElement>;
+  locale: Locale;
+  input: string;
+  setInput: (input: string) => void;
+  busy: boolean;
+  hasMessages: boolean;
+  submitPrompt: (question: string) => void;
+  stop: () => void;
+};
+
+function ChatComposer({
+  editor, locale, input, setInput, busy, hasMessages, submitPrompt, stop,
+}: ChatComposerProps) {
+  return (
+    <footer className="interview-footer">
+      <form
+        className="interview-composer"
+        aria-label={t(locale, 'chat.composerLabel')}
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitPrompt(input);
+        }}
+      >
+        <textarea
+          ref={editor}
+          rows={1}
+          aria-label={t(locale, 'chat.inputLabel')}
+          placeholder={t(locale, 'chat.placeholder')}
+          value={input}
+          readOnly={busy}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              submitPrompt(input);
+            }
+          }}
+        />
+        {busy ? (
+          <button key="stop" type="button" aria-label={t(locale, 'chat.stop')} onClick={() => stop()}>
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+              <rect x="5" y="5" width="14" height="14" rx="2" />
+            </svg>
+          </button>
+        ) : (
+          <button key="send" type="submit" aria-label={t(locale, 'chat.send')} disabled={!input.trim()}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 20V4m-7 7 7-7 7 7" />
+            </svg>
+          </button>
+        )}
+      </form>
+      {!hasMessages && <p>{t(locale, 'chat.telemetryNotice')}</p>}
+    </footer>
+  );
+}
+
+type ChatActionsProps = {
+  busy: boolean;
+  lastMessage?: PortfolioUIMessage;
+  publicStatus: PublicChatStatus | null;
+  locale: Locale;
+  retryLastQuestion: (messageId?: string) => void;
+  followUpSuggestions: string[];
+  submitPrompt: (question: string) => void;
+};
+
+function ChatActions({
+  busy, lastMessage, publicStatus, locale, retryLastQuestion, followUpSuggestions, submitPrompt,
+}: ChatActionsProps) {
+  if (busy) {
+    return lastMessage?.role === 'user'
+      ? <p className="interview-thinking"><StackMark />{t(locale, 'chat.thinking')}</p>
+      : null;
+  }
+
+  if (publicStatus) {
+    const messageId = lastMessage?.role === 'assistant' ? lastMessage.id : undefined;
+    return (
+      <div className="interview-error" role="status">
+        {lastMessage?.role === 'user' && publicStatusMessage(locale, publicStatus.kind)}
+        {publicStatus.retryable && (
+          <button type="button" onClick={() => retryLastQuestion(messageId)}>
+            {t(locale, 'chat.retry')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (lastMessage?.role !== 'assistant' || !followUpSuggestions.length) return null;
+
+  return (
+    <section className="interview-followups">
+      <h3>{t(locale, 'chat.followupTitle')}</h3>
+      {followUpSuggestions.map((question) => (
+        <button key={question} type="button" onClick={() => submitPrompt(question)}>{question}</button>
+      ))}
+    </section>
   );
 }
