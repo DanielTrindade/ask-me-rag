@@ -70,7 +70,7 @@ export const DEFAULT_CHAT_USAGE_CONFIG: ChatUsageConfig = {
     ragTokens: 2_000,
     totalInputTokens: 8_000,
     maxOutputTokens: 500,
-    ragMaxChunks: 3,
+    ragMaxChunks: 6,
   },
   cache: {
     responseEnabled: false,

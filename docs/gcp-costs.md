@@ -8,10 +8,13 @@ Limites gratuitos por mês, conferidos em https://docs.cloud.google.com/free/doc
 |---|---|---|
 | Cloud Run | 2 mi de requisições, 180 mil vCPU·s, 360 mil GiB·s (cobrança por requisição) | `--min-instances=0 --max-instances=3 --cpu-throttling` no deploy (`scripts/deploy-cloud-run.sh`) |
 | Cloud Build | 2.500 min **só em `e2-standard-2`** | `cloudbuild.yaml` sem `machineType` (antes `E2_HIGHCPU_8`, cobrado por minuto) |
-| Artifact Registry | 0,5 GB | política `scripts/artifact-cleanup-policy.json`: mantém a tag `production` e as 3 imagens mais recentes; apaga o resto após 7 dias |
+| Artifact Registry | 0,5 GB (a imagem do Postgres soma ~0,2 GB; o excedente custa centavos) | política `scripts/artifact-cleanup-policy.json`: mantém a tag `production` e as 3 imagens mais recentes; apaga o resto após 7 dias |
+| Compute Engine | 1 VM `e2-micro` e 30 GB de disco `pd-standard`, só em `us-west1`, `us-central1` e `us-east1` | VM `ask-me-rag-db` em `us-central1-a`, sem IP externo (IP externo é cobrado), com 10 GB de boot + 10 GB de dados |
 | Secret Manager | 6 versões ativas, 10 mil acessos | só a versão atual de cada secret fica ativa; as antigas são destruídas |
 | Cloud Storage (staging do build) | 5 GB só em buckets regionais `us-*` | bucket `ask-me-rag_cloudbuild` é multi-região `US`: regra de ciclo de vida apaga tarballs com mais de 7 dias |
 | Cloud Logging | 50 GiB | uso baixo |
+
+Fora da cota gratuita: embeddings no Vertex AI (`gemini-embedding-001`), cobrados por token de entrada. No volume deste chat, são centavos por mês.
 
 ## Tag `production`
 

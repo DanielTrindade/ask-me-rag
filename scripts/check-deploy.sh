@@ -15,32 +15,13 @@ ok()   { echo "  [ok]   $1"; }
 fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
 warn() { echo "  [warn] $1"; }
 
-b64url_decode() {
-  local seg="$1"
-  local pad=$(( (4 - ${#seg} % 4) % 4 ))
-  printf '%s%*s' "$seg" "$pad" | tr '_-' '/+' | tr -d '\n' | base64 -d 2>/dev/null
-}
-
 echo "== Checking secrets in project $PROJECT =="
 
-# Supabase key: must be service_role (legacy JWT) or sb_secret_ (new format).
-supa=$($GCLOUD secrets versions access latest --secret=supabase-service-role-key \
-  --project="$PROJECT" 2>/dev/null)
-if [ -z "$supa" ]; then
-  fail "supabase-service-role-key has no accessible version"
+if $GCLOUD secrets versions access latest --secret=database-url --project="$PROJECT" 2>/dev/null \
+  | grep -qE '^postgresql://[^:]+:[^@]+@[0-9.]+:5432/'; then
+  ok "database-url has a valid PostgreSQL URL"
 else
-  case "$supa" in
-    sb_secret_*) ok "supabase key is a new-format secret key" ;;
-    sb_publishable_*) fail "supabase key is the PUBLIC publishable key — replace with the secret key" ;;
-    *)
-      role=$(b64url_decode "$(echo "$supa" | cut -d. -f2)" \
-        | grep -oE '"role":"[^"]+"' | head -1 | cut -d: -f2 | tr -d '"')
-      if [ "$role" = "service_role" ]; then
-        ok "supabase key role: service_role"
-      else
-        fail "supabase key role is '${role:-unknown}' — the app needs service_role (run scripts/fill-secrets.sh)"
-      fi ;;
-  esac
+  fail "database-url is missing or malformed (run scripts/provision-database.sh)"
 fi
 
 # Groq key: live test, report status only.

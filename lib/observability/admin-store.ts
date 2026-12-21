@@ -2,7 +2,7 @@ import 'server-only';
 
 import { decryptIp } from '@/lib/observability/ip-crypto';
 import { maskIp } from '@/lib/observability/network';
-import { getServiceClient } from '@/lib/supabase';
+import { callFunction, callTableFunction, getPool } from '@/lib/db';
 
 export interface ConversationFilters {
   from: string;
@@ -47,28 +47,28 @@ function maskedEnvelope(envelope: string | null | undefined) {
 async function loadMaskedIps(ids: string[]) {
   const values = new Map<string, string>();
   if (ids.length === 0) return values;
-  const { data, error } = await getServiceClient()
-    .from('chat_conversations')
-    .select('id, ip_encrypted')
-    .in('id', ids);
-  if (error) throw error;
-  for (const row of data ?? []) {
-    values.set(String(row.id), maskedEnvelope(row.ip_encrypted));
-  }
+  const { rows } = await getPool().query<{ id: string; ip_encrypted: string | null }>(
+    'select id, ip_encrypted from chat_conversations where id = any($1::uuid[])',
+    [ids],
+  );
+  for (const row of rows) values.set(row.id, maskedEnvelope(row.ip_encrypted));
   return values;
 }
 
+async function loadEncryptedIp(id: string) {
+  const { rows } = await getPool().query<{ ip_encrypted: string | null }>(
+    'select ip_encrypted from chat_conversations where id = $1',
+    [id],
+  );
+  return rows[0]?.ip_encrypted ?? null;
+}
+
 export async function getObservabilitySummary(from: string, to: string) {
-  const { data, error } = await getServiceClient().rpc('chat_observability_summary', {
-    p_from: from,
-    p_to: to,
-  });
-  if (error) throw error;
-  return data;
+  return callFunction('chat_observability_summary', { p_from: from, p_to: to });
 }
 
 export async function listObservabilityConversations(filters: ConversationFilters) {
-  const { data, error } = await getServiceClient().rpc('list_chat_conversations', {
+  const rows = await callTableFunction<ConversationRow>('list_chat_conversations', {
     p_from: filters.from,
     p_to: filters.to,
     p_limit: filters.limit + 1,
@@ -81,9 +81,7 @@ export async function listObservabilityConversations(filters: ConversationFilter
     p_ip_hash: filters.ipHash ?? null,
     p_query: filters.query ?? null,
   });
-  if (error) throw error;
 
-  const rows = (data ?? []) as ConversationRow[];
   const hasMore = rows.length > filters.limit;
   const page = rows.slice(0, filters.limit);
   const maskedIps = await loadMaskedIps(page.map((row) => row.id));
@@ -110,17 +108,14 @@ export async function listObservabilityConversations(filters: ConversationFilter
 }
 
 export async function getObservabilityConversation(id: string) {
-  const supabase = getServiceClient();
-  const [{ data, error }, { data: ipRow, error: ipError }] = await Promise.all([
-    supabase.rpc('get_chat_conversation', { p_conversation_id: id }),
-    supabase.from('chat_conversations').select('ip_encrypted').eq('id', id).maybeSingle(),
+  const [data, encryptedIp] = await Promise.all([
+    callFunction('get_chat_conversation', { p_conversation_id: id }),
+    loadEncryptedIp(id),
   ]);
-  if (error) throw error;
-  if (ipError) throw ipError;
   if (!data) return null;
   return {
     ...(data as Record<string, unknown>),
-    maskedIp: maskedEnvelope(ipRow?.ip_encrypted),
+    maskedIp: maskedEnvelope(encryptedIp),
   };
 }
 
@@ -129,30 +124,19 @@ export async function auditTelemetryAction(
   conversationId: string,
   outcome: string,
 ) {
-  const { error } = await getServiceClient().rpc('record_chat_telemetry_audit', {
+  await callFunction('record_chat_telemetry_audit', {
     p_action: action,
     p_target_conversation_id: conversationId,
     p_outcome: outcome,
     p_session_id: 'shared-admin-session',
   });
-  if (error) throw error;
 }
 
 export async function revealConversationIp(id: string) {
-  const { data, error } = await getServiceClient()
-    .from('chat_conversations')
-    .select('ip_encrypted')
-    .eq('id', id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data?.ip_encrypted) return null;
-  return decryptIp(data.ip_encrypted);
+  const encryptedIp = await loadEncryptedIp(id);
+  return encryptedIp ? decryptIp(encryptedIp) : null;
 }
 
 export async function deleteObservabilityConversation(id: string) {
-  const { data, error } = await getServiceClient().rpc('delete_chat_conversation', {
-    p_conversation_id: id,
-  });
-  if (error) throw error;
-  return Boolean(data);
+  return Boolean(await callFunction('delete_chat_conversation', { p_conversation_id: id }));
 }

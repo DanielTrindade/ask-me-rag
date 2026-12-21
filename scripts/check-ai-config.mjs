@@ -43,7 +43,7 @@ export function checkAiConfig(env = process.env) {
   const rag = integer('CHAT_RAG_TOKEN_BUDGET', 2_000, 128, 1_000_000);
   const total = integer('CHAT_TOTAL_INPUT_TOKEN_BUDGET', 8_000, 512, 1_000_000);
   integer('CHAT_MAX_OUTPUT_TOKENS', 500, 64, 8_192);
-  integer('CHAT_RAG_MAX_CHUNKS', 3, 1, 10);
+  integer('CHAT_RAG_MAX_CHUNKS', 6, 1, 10);
   integer('CHAT_RESPONSE_CACHE_TTL_SECONDS', 86_400, 60, 604_800);
 
   if (visitorDaily < perMinute) errors.push('CHAT_VISITOR_DAILY_LIMIT must be at least the per-minute limit.');
@@ -60,7 +60,7 @@ export function checkAiConfig(env = process.env) {
 
   return {
     errors,
-    summary: `chat=${chatProvider} retrieval=postgres-fts governance=${mode}`,
+    summary: `chat=${chatProvider} retrieval=postgres-hybrid governance=${mode}`,
   };
 }
 

@@ -1,6 +1,6 @@
 begin;
 
-create extension if not exists pgtap with schema extensions;
+create extension if not exists pgtap;
 
 select plan(23);
 
@@ -130,36 +130,36 @@ select is(
 );
 
 select ok(
-  not has_table_privilege('anon', 'chat_conversations', 'select'),
-  'anon não pode ler conversas'
+  not has_table_privilege('public', 'chat_conversations', 'select'),
+  'public não pode ler conversas'
 );
 
 select ok(
-  has_table_privilege('service_role', 'chat_conversations', 'select'),
+  has_table_privilege('app_runtime', 'chat_conversations', 'select'),
   'service role pode ler o envelope protegido no código server-side'
 );
 
 select ok(
-  not has_table_privilege('authenticated', 'chat_messages', 'insert'),
-  'authenticated não pode gravar mensagens'
+  not has_table_privilege('public', 'chat_messages', 'insert'),
+  'public não pode gravar mensagens'
 );
 
 select ok(
   not has_function_privilege(
-    'anon',
+    'public',
     'begin_chat_request(uuid,uuid,text,text,text,text,text,boolean,text,text,text,text,text,text,integer)',
     'execute'
   ),
-  'anon não pode executar a RPC de captura'
+  'public não pode executar a RPC de captura'
 );
 
 select ok(
   not has_function_privilege(
-    'anon',
+    'public',
     'record_chat_telemetry_write_ms(uuid,integer)',
     'execute'
   ),
-  'anon não pode atualizar a métrica de escrita'
+  'public não pode atualizar a métrica de escrita'
 );
 
 select lives_ok(

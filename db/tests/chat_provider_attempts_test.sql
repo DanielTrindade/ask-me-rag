@@ -1,6 +1,6 @@
 begin;
 
-create extension if not exists pgtap with schema extensions;
+create extension if not exists pgtap;
 
 select plan(4);
 
@@ -28,7 +28,7 @@ select is(
 );
 
 select ok(
-  finish_chat_request_v2(
+  finish_chat_request(
     '90000000-0000-4000-8000-000000000001', 'completed',
     'assistant-attempts-5', 'Resposta', 'complete', '[]'::jsonb, 120,
     'groq', 'openai/gpt-oss-20b', 'stop', 1000, 500, 1500, null,

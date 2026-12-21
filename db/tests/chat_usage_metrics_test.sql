@@ -1,6 +1,6 @@
 begin;
 
-create extension if not exists pgtap with schema extensions;
+create extension if not exists pgtap;
 
 select plan(22);
 
@@ -16,24 +16,24 @@ select has_column('public', 'chat_requests', 'cost_currency', 'moeda existe');
 select has_column('public', 'chat_requests', 'pricing_version', 'versão de preço existe');
 select has_table('public', 'chat_usage_alerts', 'eventos de limiar existem');
 select ok(
-  (select relrowsecurity from pg_class where oid = 'chat_usage_alerts'::regclass),
-  'RLS está habilitada nos eventos'
+  not has_table_privilege('app_runtime', 'chat_usage_alerts', 'insert'),
+  'app_runtime só grava em chat_usage_alerts pelas funções'
 );
 select ok(
   not has_function_privilege(
-    'anon',
-    'finish_chat_request_v2(uuid,text,text,text,text,jsonb,integer,text,text,text,integer,integer,integer,text,text,text,integer,boolean,boolean,numeric,numeric,numeric,text,text)',
+    'public',
+    'finish_chat_request(uuid,text,text,text,text,jsonb,integer,text,text,text,integer,integer,integer,text,text,text,integer,boolean,boolean,numeric,numeric,numeric,text,text)',
     'execute'
   ),
-  'anon não finaliza telemetria v2'
+  'public não finaliza telemetria v2'
 );
 select ok(
   has_function_privilege(
-    'service_role',
-    'finish_chat_request_v2(uuid,text,text,text,text,jsonb,integer,text,text,text,integer,integer,integer,text,text,text,integer,boolean,boolean,numeric,numeric,numeric,text,text)',
+    'app_runtime',
+    'finish_chat_request(uuid,text,text,text,text,jsonb,integer,text,text,text,integer,integer,integer,text,text,text,integer,boolean,boolean,numeric,numeric,numeric,text,text)',
     'execute'
   ),
-  'service_role finaliza telemetria v2'
+  'app_runtime finaliza telemetria v2'
 );
 
 select is(
@@ -48,7 +48,7 @@ select is(
 );
 
 select ok(
-  finish_chat_request_v2(
+  finish_chat_request(
     '70000000-0000-4000-8000-000000000001', 'completed',
     'assistant-metrics-1', 'Resposta', 'complete', '[]'::jsonb, 120,
     'google', 'gemini-2.5-flash-lite', 'stop', 1000, 500, 1500, null,

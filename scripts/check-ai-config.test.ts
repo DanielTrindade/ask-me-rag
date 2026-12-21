@@ -21,7 +21,7 @@ describe('check-ai-config', () => {
   it('aceita a configuração free-first sem chamar providers', () => {
     const result = run();
     expect(result.errors).toEqual([]);
-    expect(result.summary).toBe('chat=groq retrieval=postgres-fts governance=shadow');
+    expect(result.summary).toBe('chat=groq retrieval=postgres-hybrid governance=shadow');
   });
 
   it('rejeita relações de limite e orçamento incoerentes', () => {

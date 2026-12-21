@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { createClient } from '@supabase/supabase-js';
+import pg from 'pg';
 
 const DEFAULTS = { ipDays: 7, conversationDays: 30, auditDays: 90 };
 
@@ -14,12 +14,9 @@ function positiveInteger(value, fallback, max) {
 
 /** @param {Record<string, string | undefined>} [env] */
 export function readRetentionConfig(env = process.env) {
-  if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-    throw new Error('missing_supabase_credentials');
-  }
+  if (!env.DATABASE_URL) throw new Error('missing_database_url');
   return {
-    url: env.NEXT_PUBLIC_SUPABASE_URL,
-    key: env.SUPABASE_SERVICE_ROLE_KEY,
+    connectionString: env.DATABASE_URL,
     ipDays: positiveInteger(env.CHAT_IP_RETENTION_DAYS, DEFAULTS.ipDays, 30),
     conversationDays: positiveInteger(
       env.CHAT_CONVERSATION_RETENTION_DAYS,
@@ -30,17 +27,29 @@ export function readRetentionConfig(env = process.env) {
   };
 }
 
-/** @param {{ env?: Record<string, string | undefined>, create?: (url: string, key: string, options: object) => { rpc: (name: string, args: object) => Promise<{ data: any, error: any }> } }} [options] */
-export async function runRetention({ env = process.env, create = createClient } = {}) {
+const createPgClient = (options) => new pg.Client(options);
+
+/** @param {{ env?: Record<string, string | undefined>, create?: (options: { connectionString: string, connectionTimeoutMillis: number }) => { connect: () => Promise<unknown>, query: (sql: string, values: number[]) => Promise<{ rows: any[] }>, end: () => Promise<unknown> } }} [options] */
+export async function runRetention({ env = process.env, create = createPgClient } = {}) {
   const config = readRetentionConfig(env);
   const startedAt = performance.now();
-  const client = create(config.url, config.key, { auth: { persistSession: false } });
-  const { data, error } = await client.rpc('purge_chat_telemetry', {
-    p_ip_days: config.ipDays,
-    p_conversation_days: config.conversationDays,
-    p_audit_days: config.auditDays,
+  const client = create({
+    connectionString: config.connectionString,
+    connectionTimeoutMillis: 15_000,
   });
-  if (error) throw new Error('retention_database_failed');
+  let data;
+  try {
+    await client.connect();
+    const { rows } = await client.query(
+      'select purge_chat_telemetry($1, $2, $3) as value',
+      [config.ipDays, config.conversationDays, config.auditDays],
+    );
+    data = rows[0]?.value;
+  } catch {
+    throw new Error('retention_database_failed');
+  } finally {
+    await client.end().catch(() => undefined);
+  }
   const counts = {
     encryptedIpsRemoved: Number(data?.encryptedIpsRemoved ?? 0),
     conversationsRemoved: Number(data?.conversationsRemoved ?? 0),

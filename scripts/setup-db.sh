@@ -1,37 +1,27 @@
 #!/usr/bin/env bash
-# Apply versioned migrations without interactive login or persistent linking.
+# Aplica as migrações de db/migrations no Postgres da VM, por túnel IAP.
 #
-# Usage:
-#   SUPABASE_DB_URL='postgresql://...' bash scripts/setup-db.sh
-#   MIGRATION_DRY_RUN=true SUPABASE_DB_URL='postgresql://...' bash scripts/setup-db.sh
+# Uso:
+#   bash scripts/setup-db.sh
+#   MIGRATION_DRY_RUN=true bash scripts/setup-db.sh
+#   PROVISION_APP_LOGIN=true bash scripts/setup-db.sh   # cria ou atualiza o login da aplicação
 set -euo pipefail
 set +x
 
-DB_URL="${SUPABASE_DB_URL:-${1:-}}"
-DRY_RUN="${MIGRATION_DRY_RUN:-false}"
+PROJECT_ID="${GCP_PROJECT_ID:-ask-me-rag}"
+ADMIN_SECRET="${DB_ADMIN_PASSWORD_SECRET:-db-admin-password}"
+APP_SECRET="${DB_APP_PASSWORD_SECRET:-db-app-password}"
+export DB_TUNNEL_PORT="${DB_TUNNEL_PORT:-15432}"
 
-if [[ -z "$DB_URL" ]]; then
-  echo "SUPABASE_DB_URL is required." >&2
-  exit 2
+read_secret() {
+  gcloud secrets versions access latest --secret="$1" --project="$PROJECT_ID" | tr -d '\r\n'
+}
+
+MIGRATION_DATABASE_URL="postgresql://postgres:$(read_secret "$ADMIN_SECRET")@127.0.0.1:${DB_TUNNEL_PORT}/ask_me_rag"
+export MIGRATION_DATABASE_URL
+if [[ "${PROVISION_APP_LOGIN:-false}" == "true" ]]; then
+  DB_APP_PASSWORD="$(read_secret "$APP_SECRET")"
+  export DB_APP_PASSWORD
 fi
 
-if [[ ! "$DB_URL" =~ ^postgres(ql)?:// ]]; then
-  echo "SUPABASE_DB_URL must be a PostgreSQL connection URL." >&2
-  exit 2
-fi
-
-args=(db push --db-url "$DB_URL" --include-all)
-if [[ "$DRY_RUN" == "true" ]]; then
-  args+=(--dry-run)
-elif [[ "$DRY_RUN" != "false" ]]; then
-  echo "MIGRATION_DRY_RUN must be 'true' or 'false'." >&2
-  exit 2
-fi
-
-# O CLI roda sob demanda com versão fixa em vez de ficar nas devDependencies:
-# o pacote npm baixa um binário nativo no install (Socket supply chain 0/100).
-SUPABASE_CLI_VERSION="${SUPABASE_CLI_VERSION:-2.109.1}"
-
-echo "Applying versioned Supabase migrations (dry-run=$DRY_RUN)."
-npx -y "supabase@${SUPABASE_CLI_VERSION}" "${args[@]}"
-echo "Supabase migrations completed."
+bash "$(dirname "$0")/db-tunnel.sh" node "$(dirname "$0")/migrate.mjs"

@@ -7,10 +7,10 @@ A observabilidade registra conversas, mensagens, latência, status, IP protegido
 Pré-requisitos: Node.js 22+, dependências instaladas e Docker Desktop ativo.
 
 ~~~bash
-npm run observability:local
+npm run db:dev
 ~~~
 
-Esse comando inicia uma pilha Supabase local mínima (Postgres, PostgREST, gateway e Auth para as credenciais locais), recria o banco usando todas as migrações, executa os testes pgTAP e o lint SQL, gera chaves efêmeras somente em memória e inicia a aplicação. Ele não altera o `.env.local`.
+Esse comando inicia um Postgres local, aplica as migrações, gera chaves efêmeras somente em memória e inicia a aplicação. Ele não altera o `.env.local`.
 
 O monitor fica em [http://localhost:3000/admin/observability](http://localhost:3000/admin/observability), com a senha local `local-observability-admin-2026`. Em outro terminal, execute o teste ponta a ponta:
 
@@ -21,13 +21,13 @@ npm run observability:smoke
 O smoke cria uma conversa com IP e dispositivo controlados, consulta lista e detalhe pelo painel administrativo, valida o mascaramento e exclui os dados criados. Para encerrar os contêineres:
 
 ~~~bash
-npm run observability:local:stop
+npm run db:stop
 ~~~
 
-Para validar somente migrações, pgTAP e lint SQL, inclusive no CI:
+Para validar somente migrações e testes pgTAP, inclusive no CI:
 
 ~~~bash
-npm run observability:local:test
+npm run db:test
 ~~~
 
 ## IP e proxies confiáveis
@@ -45,7 +45,7 @@ O IP é armazenado como HMAC para agrupamento e como envelope AES-256-GCM para r
 
 O workflow de CI executa as migrações em um banco local descartável antes de permitir o deploy. Após merge em `main`, quando `GCP_DEPLOY_ENABLED=true`, ele:
 
-1. aplica as migrações no Supabase de produção;
+1. aplica as migrações no Postgres de produção, por túnel IAP;
 2. executa o preflight de APIs, contas de serviço e versões dos segredos;
 3. constrói uma imagem imutável pelo SHA;
 4. cria e testa uma revisão candidata sem tráfego, com provider e modo de governança explícitos;
@@ -62,7 +62,7 @@ GITHUB_REPOSITORY=DanielTrindade/ask-me-rag \
 bash scripts/bootstrap-gcp-cicd.sh
 ~~~
 
-Ele habilita as APIs, cria as identidades do runtime, build, job e scheduler, configura o OIDC, cria os recursos de segredo e gera somente as chaves de IP. Os segredos `groq-api-key`, `google-generative-ai-api-key`, `supabase-service-role-key` e `admin-password` continuam exigindo uma versão cadastrada pelo administrador.
+Ele habilita as APIs, cria as identidades do runtime, build, job e scheduler, configura o OIDC, cria os recursos de segredo e gera somente as chaves de IP. Os segredos `groq-api-key` e `admin-password` continuam exigindo uma versão cadastrada pelo administrador.
 
 No environment `production` do GitHub, configure também:
 

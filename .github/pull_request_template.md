@@ -10,6 +10,6 @@
 
 ## Banco de dados
 
-- [ ] Esta mudança não altera o schema; ou a migração está versionada em `supabase/migrations/`.
+- [ ] Esta mudança não altera o schema; ou a migração está versionada em `db/migrations/`.
 - [ ] A migração segue expand/contract e mantém a revisão anterior operacional durante rollback.
 - [ ] A sequência completa foi validada em banco descartável e o dry-run remoto foi revisado.

@@ -152,3 +152,40 @@ export function chunkText(
 
   return blocks.map((content, index) => ({ content, index }));
 }
+
+const HEADING = /^(#{1,6})\s+(.+?)\s*$/;
+
+/**
+ * Divide por seções e prefixa cada trecho com o caminho de títulos, para que o
+ * embedding carregue o contexto (empresa, tema) que o corpo da seção não repete.
+ */
+export function chunkMarkdown(text: string, opts: { size?: number } = {}): Chunk[] {
+  const size = opts.size ?? 1200;
+  const headings: string[] = [];
+  const contents: string[] = [];
+  let body: string[] = [];
+
+  function flushSection() {
+    const section = body.join('\n');
+    body = [];
+    const prefix = headings.filter(Boolean).join(' > ');
+    for (const { content } of chunkText(section, { size, overlap: 0 })) {
+      contents.push(prefix ? `${prefix}\n\n${content}` : content);
+    }
+  }
+
+  for (const line of text.split(/\r?\n/)) {
+    const heading = HEADING.exec(line);
+    if (!heading) {
+      body.push(line);
+      continue;
+    }
+    flushSection();
+    const depth = heading[1].length;
+    headings.length = depth - 1;
+    headings[depth - 1] = heading[2];
+  }
+  flushSection();
+
+  return contents.map((content, index) => ({ content, index }));
+}

@@ -4,7 +4,6 @@
 #
 # Safety nets (each of these caught a real production mistake):
 #   - Values are masked everywhere; the full secret is never echoed.
-#   - The Supabase key is decoded and REJECTED if it is the anon key.
 #   - The Groq key is live-tested against its API before publishing.
 #   - Secrets are created automatically if they don't exist yet.
 set -euo pipefail
@@ -28,56 +27,6 @@ mask() {
     return
   fi
   printf '%s...%s' "${v:0:6}" "${v: -4}"
-}
-
-b64url_decode() {
-  # Decode a JWT segment (base64url, no padding) to plain text.
-  local seg="$1"
-  local pad=$(( (4 - ${#seg} % 4) % 4 ))
-  printf '%s%*s' "$seg" "$pad" | tr '_-' '/+' | tr -d '\n' | base64 -d 2>/dev/null
-}
-
-supabase_role() {
-  # Print the role of a Supabase key: service_role, anon, secret (new sb_secret_
-  # format, equivalent to service_role), publishable (new anon equivalent),
-  # or NOT_RECOGNIZED.
-  local key="$1"
-  case "$key" in
-    sb_secret_*)      echo "secret"; return ;;
-    sb_publishable_*) echo "publishable"; return ;;
-  esac
-  local payload
-  payload=$(echo "$key" | cut -d. -f2)
-  if [ -z "$payload" ] || [ "$payload" = "$key" ]; then
-    echo "NOT_RECOGNIZED"
-    return
-  fi
-  local decoded
-  decoded=$(b64url_decode "$payload" || true)
-  local role
-  role=$(echo "$decoded" | grep -oE '"role":"[^"]+"' | head -1 | cut -d: -f2 | tr -d '"')
-  echo "${role:-NOT_RECOGNIZED}"
-}
-
-validate_supabase_service_key() {
-  # Returns 0 only for keys that can act as the server-side privileged key.
-  local role
-  role=$(supabase_role "$1")
-  case "$role" in
-    service_role|secret)
-      echo "  [ok]   key role: $role"
-      return 0 ;;
-    anon|publishable)
-      echo "  [FAIL] this is the PUBLIC '$role' key, not the service key." >&2
-      echo "         The app's RLS setup revokes all access from anon, so this key" >&2
-      echo "         breaks every Supabase call. Copy the 'service_role' (legacy)" >&2
-      echo "         or 'Secret key' (sb_secret_...) from:" >&2
-      echo "         Supabase Dashboard -> Project Settings -> API keys" >&2
-      return 1 ;;
-    *)
-      echo "  [warn] key format not recognized (role=$role); publishing anyway may break the app." >&2
-      return 2 ;;
-  esac
 }
 
 validate_groq_key() {
@@ -167,7 +116,6 @@ echo "Press Enter without typing to skip a secret. Ctrl-C to abort."
 echo
 
 fill groq-api-key                 "Groq API key (REQUIRED, used for chat): " validate_groq_key
-fill supabase-service-role-key   "Supabase service role / secret key (REQUIRED): " validate_supabase_service_key
 fill admin-password              "Admin password for /admin (REQUIRED): "
 fill typesafe-api-key            "TypeSafe API key (optional, Jev guardrails): " validate_typesafe_key
 

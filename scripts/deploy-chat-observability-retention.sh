@@ -6,13 +6,14 @@ set -euo pipefail
 : "${IMAGE:?Defina IMAGE com o mesmo artefato versionado da aplicação}"
 : "${JOB_SERVICE_ACCOUNT:?Defina JOB_SERVICE_ACCOUNT}"
 : "${SCHEDULER_SERVICE_ACCOUNT:?Defina SCHEDULER_SERVICE_ACCOUNT}"
-: "${SUPABASE_URL:?Defina SUPABASE_URL}"
 
 JOB_NAME="${JOB_NAME:-ask-me-chat-retention}"
 SCHEDULER_NAME="${SCHEDULER_NAME:-ask-me-chat-retention-daily}"
 SCHEDULE="${SCHEDULE:-15 3 * * *}"
 TIME_ZONE="${TIME_ZONE:-America/Manaus}"
-SUPABASE_SERVICE_KEY_SECRET="${SUPABASE_SERVICE_KEY_SECRET:-supabase-service-role-key}"
+DATABASE_URL_SECRET="${DATABASE_URL_SECRET:-database-url}"
+DB_NETWORK="${DB_NETWORK:-ask-me-rag}"
+DB_SUBNET="${DB_SUBNET:-ask-me-rag-${REGION}}"
 
 gcloud run jobs deploy "${JOB_NAME}" \
   --project="${PROJECT_ID}" \
@@ -25,8 +26,9 @@ gcloud run jobs deploy "${JOB_NAME}" \
   --max-retries=1 \
   --task-timeout=300s \
   --memory=512Mi \
-  --set-env-vars="NEXT_PUBLIC_SUPABASE_URL=${SUPABASE_URL},CHAT_IP_RETENTION_DAYS=7,CHAT_CONVERSATION_RETENTION_DAYS=30,CHAT_AUDIT_RETENTION_DAYS=90" \
-  --set-secrets="SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_KEY_SECRET}:latest" \
+  --set-env-vars="CHAT_IP_RETENTION_DAYS=7,CHAT_CONVERSATION_RETENTION_DAYS=30,CHAT_AUDIT_RETENTION_DAYS=90" \
+  --set-secrets="DATABASE_URL=${DATABASE_URL_SECRET}:latest" \
+  --network="${DB_NETWORK}" --subnet="${DB_SUBNET}" --vpc-egress=private-ranges-only \
   --quiet
 
 gcloud run jobs add-iam-policy-binding "${JOB_NAME}" \

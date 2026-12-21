@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ callFunction: vi.fn() }));
 
-vi.mock('@/lib/supabase', () => ({
-  getServiceClient: () => ({ rpc: mocks.rpc }),
-}));
+vi.mock('@/lib/db', () => ({ callFunction: mocks.callFunction }));
 
 import {
   beginChatTelemetry,
@@ -37,12 +35,12 @@ beforeEach(() => {
 describe('beginChatTelemetry', () => {
   it('keeps the canonical request active when the secondary metric write fails', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    mocks.rpc
-      .mockResolvedValueOnce({ data: requestId, error: null })
-      .mockResolvedValueOnce({ data: null, error: { code: 'metric_failed' } });
+    mocks.callFunction
+      .mockResolvedValueOnce(requestId)
+      .mockRejectedValueOnce({ code: 'metric_failed' });
 
     await expect(beginChatTelemetry(input)).resolves.toBe(requestId);
-    expect(mocks.rpc).toHaveBeenNthCalledWith(
+    expect(mocks.callFunction).toHaveBeenNthCalledWith(
       2,
       'record_chat_telemetry_write_ms',
       expect.objectContaining({ p_request_id: requestId }),
@@ -56,10 +54,10 @@ describe('beginChatTelemetry', () => {
 
   it('returns null only when the transactional begin RPC fails', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'begin_failed' } });
+    mocks.callFunction.mockRejectedValueOnce({ code: 'begin_failed' });
 
     await expect(beginChatTelemetry(input)).resolves.toBeNull();
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.callFunction).toHaveBeenCalledTimes(1);
     expect(warning).toHaveBeenCalledWith(
       '[chat-observability] begin_failed',
       { category: 'begin_failed' },
@@ -70,8 +68,8 @@ describe('beginChatTelemetry', () => {
 
 
 describe('finishChatTelemetry usage metrics', () => {
-  it('persiste governança, cache, tentativas e custo no RPC v2', async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: true, error: null });
+  it('persiste governança, cache, tentativas e custo no banco', async () => {
+    mocks.callFunction.mockResolvedValueOnce(true);
     await expect(finishChatTelemetry({
       requestId,
       status: 'completed',
@@ -87,8 +85,8 @@ describe('finishChatTelemetry usage metrics', () => {
       costCurrency: 'USD',
       pricingVersion: '2026-07-17',
     })).resolves.toBe(true);
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      'finish_chat_request_v2',
+    expect(mocks.callFunction).toHaveBeenCalledWith(
+      'finish_chat_request',
       expect.objectContaining({
         p_governance_decision: 'allowed',
         p_cache_status: 'miss',

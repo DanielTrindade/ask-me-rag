@@ -6,14 +6,14 @@ Guia para agentes de código neste repo. Fonte única das regras: Codex e openco
 
 ask-me-rag: chat RAG sobre o portfólio profissional do Daniel (ask.danieltrindade.dev).
 
-- Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase (Postgres FTS), Groq via AI SDK.
-- Deploy: Cloud Run (`cloudbuild.yaml`); migrações em `supabase/migrations/`.
+- Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, PostgreSQL + pgvector (VM no GCP), embeddings Vertex AI, Groq via AI SDK.
+- Deploy: Cloud Run (`cloudbuild.yaml`); migrações em `db/migrations/`; banco em `docs/database.md`.
 - Docs de operação: `docs/`.
 - PR: base em `.github/pull_request_template.md`; commits no padrão conventional.
 
 ## Comandos
 
-- `npm run dev` · `npm run lint` · `npm test` · `npm run build`
+- `npm run dev` · `npm run lint` · `npm test` · `npm run build` · `npm run db:test`
 
 ## GitHub
 
