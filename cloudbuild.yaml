@@ -55,9 +55,6 @@ steps:
       - CHAT_IP_HMAC_SECRET=$_CHAT_IP_HMAC_SECRET
       - CHAT_IP_ENCRYPTION_SECRET=$_CHAT_IP_ENCRYPTION_SECRET
       - TYPESAFE_API_KEY_SECRET=$_TYPESAFE_API_KEY_SECRET
-      - DATABASE_URL_SECRET=$_DATABASE_URL_SECRET
-      - DB_NETWORK=$_DB_NETWORK
-      - DB_SUBNET=$_DB_SUBNET
       - BUILD_ID=$BUILD_ID
     args:
       - -ceu
@@ -75,14 +72,16 @@ steps:
           echo "Observability retention deployment is disabled."
           exit 0
         }
+        # O job é único e deve limpar o banco da revisão que recebe tráfego.
+        [[ "$_ROLLOUT_TRAFFIC_PERCENT" != "0" ]] || {
+          echo "Retention job unchanged: the candidate has no traffic."
+          exit 0
+        }
         export PROJECT_ID="$PROJECT_ID"
         export REGION="$_REGION"
         export IMAGE="$(cat /workspace/image-digest.txt)"
         export JOB_SERVICE_ACCOUNT="$_RETENTION_JOB_SERVICE_ACCOUNT"
         export SCHEDULER_SERVICE_ACCOUNT="$_RETENTION_SCHEDULER_SERVICE_ACCOUNT"
-        export DATABASE_URL_SECRET="$_DATABASE_URL_SECRET"
-        export DB_NETWORK="$_DB_NETWORK"
-        export DB_SUBNET="$_DB_SUBNET"
         bash scripts/deploy-chat-observability-retention.sh
 
 images:
@@ -115,8 +114,5 @@ substitutions:
   _DEPLOY_OBSERVABILITY_RETENTION: 'false'
   _RETENTION_JOB_SERVICE_ACCOUNT: ask-me-retention-job@${PROJECT_ID}.iam.gserviceaccount.com
   _RETENTION_SCHEDULER_SERVICE_ACCOUNT: ask-me-retention-scheduler@${PROJECT_ID}.iam.gserviceaccount.com
-  _DATABASE_URL_SECRET: database-url
-  _DB_NETWORK: ask-me-rag
-  _DB_SUBNET: ask-me-rag-us-central1
 
 timeout: 1200s
