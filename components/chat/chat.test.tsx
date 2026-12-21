@@ -86,6 +86,18 @@ afterEach(() => {
 });
 
 describe('Chat degraded experience', () => {
+  it('mantém o chat utilizável quando o navegador bloqueia o armazenamento', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('sessionStorage', {
+      getItem() { throw new Error('blocked'); },
+      setItem() { throw new Error('blocked'); },
+      removeItem() { throw new Error('blocked'); },
+    });
+    render(<Chat />);
+    await user.type(screen.getByRole('textbox'), 'Projetos?{Enter}');
+    expect(mocks.sendMessage).toHaveBeenCalledWith({ text: 'Projetos?' });
+  });
+
   it('pausa e retoma o diagrama sem enviar uma mensagem', async () => {
     const user = userEvent.setup();
     render(<Chat />);

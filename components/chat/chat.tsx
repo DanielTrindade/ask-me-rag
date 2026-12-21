@@ -126,7 +126,7 @@ export function Chat() {
           else window.sessionStorage.removeItem(CHAT_SESSION_KEY);
         }
       } catch {
-        window.sessionStorage.removeItem(CHAT_SESSION_KEY);
+        return;
       } finally {
         setHasHydrated(true);
       }
@@ -157,13 +157,12 @@ export function Chat() {
 
   useEffect(() => {
     if (!hasHydrated || busy) return;
-    if (messages.length === 0) {
-      window.sessionStorage.removeItem(CHAT_SESSION_KEY);
-      return;
-    }
-
     const timer = window.setTimeout(() => {
       try {
+        if (messages.length === 0) {
+          window.sessionStorage.removeItem(CHAT_SESSION_KEY);
+          return;
+        }
         window.sessionStorage.setItem(CHAT_SESSION_KEY, JSON.stringify(messages));
       } catch {
         // Keep the chat usable if the browser storage quota is exhausted.
