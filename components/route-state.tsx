@@ -1,11 +1,6 @@
 'use client';
 
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { HStack } from '@astryxdesign/core/HStack';
-import { Text } from '@astryxdesign/core/Text';
-import { VStack } from '@astryxdesign/core/VStack';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AppBrand } from '@/components/brand/app-brand';
 import { LOCALE_STORAGE_KEY } from '@/lib/chat-session';
@@ -35,42 +30,31 @@ export function RouteState({ kind, reset }: RouteStateProps) {
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  if (kind === 'loading') {
-    return (
-      <main className="route-state" aria-busy="true" aria-live="polite">
-        <div className="route-loading" role="status">
-          <AppBrand kind="mark" />
-          <span>{t(locale, 'route.loading')}</span>
-        </div>
-      </main>
-    );
-  }
-
+  const loading = kind === 'loading';
   const isError = kind === 'error';
 
   return (
-    <main className="route-state">
-      <Card className="route-state-card" padding={6}>
-        <VStack gap={5}>
-          {isError ? <AppBrand kind="mark" /> : <span className="route-state-code">404</span>}
-          <VStack gap={2}>
-            <Heading level={1}>
-              {t(locale, isError ? 'route.errorTitle' : 'route.notFoundTitle')}
-            </Heading>
-            <Text as="p" color="secondary">
-              {t(locale, isError ? 'route.errorBody' : 'route.notFoundBody')}
-            </Text>
-          </VStack>
-          {isError ? (
-            <HStack gap={2} wrap="wrap">
-              <Button variant="primary" label={t(locale, 'route.retry')} onClick={reset} />
-              <Button variant="ghost" label={t(locale, 'route.home')} href="/" />
-            </HStack>
-          ) : (
-            <Button variant="primary" label={t(locale, 'route.backToChat')} href="/" />
-          )}
-        </VStack>
-      </Card>
+    <main className="route-state" aria-busy={loading}>
+      <div className="route-panel">
+        <AppBrand />
+        {loading ? (
+          <div className="route-loading" role="status">
+            <span className="route-signal" aria-hidden="true" />
+            {t(locale, 'route.loading')}
+          </div>
+        ) : (
+          <>
+            <h1>{!isError && <span>404</span>}{t(locale, isError ? 'route.errorTitle' : 'route.notFoundTitle')}</h1>
+            <p>{t(locale, isError ? 'route.errorBody' : 'route.notFoundBody')}</p>
+            <div className="route-actions">
+              {isError && (
+                <button type="button" onClick={reset}>{t(locale, 'route.retry')}</button>
+              )}
+              <Link href="/">{t(locale, isError ? 'route.home' : 'route.backToChat')}</Link>
+            </div>
+          </>
+        )}
+      </div>
     </main>
   );
 }

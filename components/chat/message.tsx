@@ -1,17 +1,6 @@
-'use client';
-
-import { Button } from '@astryxdesign/core/Button';
-import {
-  ChatMessage,
-  ChatMessageBubble,
-  ChatMessageMetadata,
-} from '@astryxdesign/core/Chat';
-import { HStack } from '@astryxdesign/core/HStack';
-import { Text } from '@astryxdesign/core/Text';
-import { VStack } from '@astryxdesign/core/VStack';
 import { memo } from 'react';
-import { AssistantMarkdown } from '@/components/chat/assistant-markdown';
-import { ProfileActions } from '@/components/chat/profile-actions';
+import { AssistantMarkdown } from './assistant-markdown';
+import { StackMark } from './recruiter-landing';
 import type { PublicChatStatus } from '@/lib/chat-types';
 import { t, type Locale } from '@/lib/i18n';
 
@@ -21,111 +10,25 @@ type MessageProps = {
   locale: Locale;
   isStreaming?: boolean;
   status?: PublicChatStatus | null;
-  onRetry?: () => void;
 };
 
-// The margin rule that marks assistant answers is drawn on the bubble:
-// `is-streaming` keeps it growing downward until the response lands.
-function getBubbleClassName(isUser: boolean, isStreaming: boolean) {
-  return isUser
-    ? 'user-message-bubble'
-    : `assistant-message-bubble${isStreaming ? ' is-streaming' : ''}`;
-}
-
-function getStatusText(status: PublicChatStatus, locale: Locale) {
-  if (status.kind === 'partial') {
-    return t(locale, 'chat.degraded.partial');
-  }
-  if (status.kind === 'cache_hit') {
-    return t(locale, 'chat.degraded.cacheHit');
-  }
-  return t(locale, 'chat.degraded.fallback');
-}
-
-function RetryFooter({
-  locale,
-  onRetry,
-}: {
-  locale: Locale;
-  onRetry: () => void;
-}) {
-  return (
-    <HStack gap={1} vAlign="center" wrap="wrap">
-      <Button
-        label={t(locale, 'chat.retry')}
-        variant="ghost"
-        size="sm"
-        onClick={onRetry}
-      />
-    </HStack>
-  );
-}
-
-function MessageStatusPanel({
-  status,
-  locale,
-}: {
-  status: PublicChatStatus;
-  locale: Locale;
-}) {
-  const showProfileActions =
-    status.kind === 'partial' || status.kind === 'deterministic_fallback';
-
-  return (
-    <VStack
-      className="chat-message-status"
-      gap={2}
-      role="status"
-      aria-live="polite"
-    >
-      <Text type="supporting" color="secondary">
-        {getStatusText(status, locale)}
-      </Text>
-      {showProfileActions && <ProfileActions locale={locale} />}
-    </VStack>
-  );
-}
-
 export const Message = memo(function Message({
-  role,
-  children,
-  locale,
-  isStreaming = false,
-  status,
-  onRetry,
+  role, children, locale, isStreaming, status,
 }: MessageProps) {
-  const isUser = role === 'user';
-
-  const metadata =
-    !isUser && !isStreaming && onRetry ? (
-      <ChatMessageMetadata
-        footer={<RetryFooter locale={locale} onRetry={onRetry} />}
-      />
-    ) : undefined;
+  if (role === 'user') {
+    return <p className="interview-question" aria-label={t(locale, 'chat.you')}>{children}</p>;
+  }
 
   return (
-    <ChatMessage
-      sender={isUser ? 'user' : 'assistant'}
-      name={t(locale, isUser ? 'chat.you' : 'chat.assistant')}
-    >
-      <ChatMessageBubble
-        className={getBubbleClassName(isUser, isStreaming)}
-        variant={isUser ? 'filled' : 'ghost'}
-        metadata={metadata}
-      >
-        {isUser ? (
-          <Text as="p" type="body" className="message-copy">
-            {children}
-          </Text>
-        ) : (
-          <AssistantMarkdown isStreaming={isStreaming}>
-            {children}
-          </AssistantMarkdown>
-        )}
-        {!isUser && status && (
-          <MessageStatusPanel status={status} locale={locale} />
-        )}
-      </ChatMessageBubble>
-    </ChatMessage>
+    <article className="interview-answer">
+      <h2><StackMark />{t(locale, 'chat.assistant')}</h2>
+      <AssistantMarkdown isStreaming={isStreaming}>{children}</AssistantMarkdown>
+      {status && (
+        <p className="interview-note" role="status">
+          {t(locale, status.kind === 'partial' ? 'chat.degraded.partial'
+            : status.kind === 'cache_hit' ? 'chat.degraded.cacheHit' : 'chat.degraded.fallback')}
+        </p>
+      )}
+    </article>
   );
 });

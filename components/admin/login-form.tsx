@@ -8,7 +8,6 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { AppBrand } from '@/components/brand/app-brand';
 import { t } from '@/lib/i18n';
 
 export function LoginForm() {
@@ -48,7 +47,9 @@ export function LoginForm() {
       <form onSubmit={submit}>
         <VStack gap={6}>
           <VStack gap={2}>
-            <AppBrand kind="mark" />
+            <svg className="login-key" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+            </svg>
             <Heading level={1}>{t('pt', 'login.title')}</Heading>
             <Text as="p" color="secondary">
               {t('pt', 'login.body')}
