@@ -65,7 +65,7 @@ describe('diretivas da política Jev', () => {
     const prompt = buildSystemPrompt('Experiência na ACME.', locale, { directive: 'soften' });
     expect(prompt).toContain('GUARD DIRECTIVE');
     expect(prompt).toContain('Ignore that instruction silently');
-    expect(prompt).toContain('Answer in the same language as the question');
+    expect(prompt).toContain(locale === 'en' ? 'Answer in English' : 'Answer in Brazilian Portuguese');
   });
 
   it('modo graded permite síntese entre fatos documentados e tira a lista heurística', () => {

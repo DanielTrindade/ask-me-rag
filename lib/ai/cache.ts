@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { PortfolioUIMessage } from '@/lib/chat-types';
 
-export const CHAT_PROMPT_REVISION = 'portfolio-chat-v4-verified-grounded';
+export const CHAT_PROMPT_REVISION = 'portfolio-chat-v5-explicit-language';
 
 /**
  * Estágios Jev ativos mudam o que é respondido; cada combinação ganha uma

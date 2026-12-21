@@ -93,7 +93,7 @@ vi.mock('ai', () => ({
 
 vi.mock('@/lib/ai/cache', () => ({
   resolvePromptRevision: (stages: string[]) =>
-    stages.length === 0 ? 'portfolio-chat-v4-verified-grounded' : `v5:${stages.join('+')}`,
+    stages.length === 0 ? 'portfolio-chat-v5-explicit-language' : `v5:${stages.join('+')}`,
   isSharedResponseCacheEligible: (messages: unknown[]) => messages.length === 1,
   buildResponseCacheKey: () => ({ cacheKey: 'cache-key', questionHash: 'question-hash' }),
   expiresAt: () => '2026-07-19T00:00:00.000Z',

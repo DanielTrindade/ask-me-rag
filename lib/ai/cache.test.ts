@@ -9,7 +9,7 @@ import {
 
 describe('AI cache keys', () => {
   it('usa a revisão da política verificada e fundamentada', () => {
-    expect(CHAT_PROMPT_REVISION).toBe('portfolio-chat-v4-verified-grounded');
+    expect(CHAT_PROMPT_REVISION).toBe('portfolio-chat-v5-explicit-language');
   });
 
   it('preserva a revisão sem estágio Jev ativo e isola cada combinação ativa', () => {
