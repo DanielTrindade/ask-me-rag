@@ -1,7 +1,4 @@
--- Migration 0005: privacy-conscious chat observability.
--- Idempotent so it can be applied to databases created before migrations were adopted.
-
-create table if not exists chat_conversations (
+create table chat_conversations (
   id uuid primary key,
   started_at timestamptz not null default now(),
   last_activity_at timestamptz not null default now(),
@@ -17,7 +14,7 @@ create table if not exists chat_conversations (
   preferred_language text not null default 'unknown'
 );
 
-create table if not exists chat_messages (
+create table chat_messages (
   conversation_id uuid not null references chat_conversations(id) on delete cascade,
   message_id text not null check (char_length(message_id) between 1 and 128),
   role text not null check (role in ('user', 'assistant')),
@@ -28,7 +25,7 @@ create table if not exists chat_messages (
   primary key (conversation_id, message_id)
 );
 
-create table if not exists chat_requests (
+create table chat_requests (
   id uuid primary key,
   conversation_id uuid not null references chat_conversations(id) on delete cascade,
   user_message_id text not null,
@@ -46,10 +43,34 @@ create table if not exists chat_requests (
   output_tokens integer check (output_tokens is null or output_tokens >= 0),
   total_tokens integer check (total_tokens is null or total_tokens >= 0),
   error_category text,
-  trace_id text
+  trace_id text,
+  governance_decision text not null default 'off'
+    constraint chat_requests_governance_decision_check check (governance_decision in (
+      'off', 'allowed', 'duplicate', 'visitor_limited', 'global_limited',
+      'conversation_busy', 'disabled', 'emergency_bypass', 'governance_unavailable'
+    )),
+  cache_status text not null default 'ineligible'
+    constraint chat_requests_cache_status_check
+    check (cache_status in ('ineligible', 'miss', 'hit', 'bypass')),
+  provider_attempts integer not null default 0
+    constraint chat_requests_provider_attempts_check
+    check (provider_attempts >= 0 and provider_attempts <= 5),
+  retryable boolean,
+  provider_called boolean not null default false,
+  input_cost_usd numeric(18, 12),
+  output_cost_usd numeric(18, 12),
+  total_cost_usd numeric(18, 12),
+  cost_currency text,
+  pricing_version text,
+  constraint chat_requests_costs_check check (
+    (input_cost_usd is null or input_cost_usd >= 0) and
+    (output_cost_usd is null or output_cost_usd >= 0) and
+    (total_cost_usd is null or total_cost_usd >= 0) and
+    (cost_currency is null or cost_currency = 'USD')
+  )
 );
 
-create table if not exists chat_telemetry_audit (
+create table chat_telemetry_audit (
   id bigint generated always as identity primary key,
   occurred_at timestamptz not null default now(),
   action text not null check (action in ('reveal_ip', 'delete_conversation')),
@@ -58,7 +79,7 @@ create table if not exists chat_telemetry_audit (
   outcome text not null check (outcome in ('allowed', 'denied', 'denied_origin', 'revealed', 'unavailable', 'not_found', 'deleted'))
 );
 
-create table if not exists chat_telemetry_retention_runs (
+create table chat_telemetry_retention_runs (
   id bigint generated always as identity primary key,
   started_at timestamptz not null,
   completed_at timestamptz not null default now(),
@@ -68,41 +89,36 @@ create table if not exists chat_telemetry_retention_runs (
   audits_removed integer not null default 0
 );
 
-create index if not exists chat_conversations_last_activity_idx
+create index chat_conversations_last_activity_idx
   on chat_conversations (last_activity_at desc, id desc);
-create index if not exists chat_conversations_ip_hash_idx
+create index chat_conversations_ip_hash_idx
   on chat_conversations (ip_hash) where ip_hash is not null;
-create index if not exists chat_conversations_device_idx
+create index chat_conversations_device_idx
   on chat_conversations (device_type, last_activity_at desc);
-create index if not exists chat_conversations_browser_idx
+create index chat_conversations_browser_idx
   on chat_conversations (browser_name, last_activity_at desc);
-create index if not exists chat_conversations_bot_idx
+create index chat_conversations_bot_idx
   on chat_conversations (is_bot, last_activity_at desc);
-create index if not exists chat_messages_created_idx
+create index chat_messages_created_idx
   on chat_messages (conversation_id, created_at, message_id);
-create index if not exists chat_messages_search_idx
+create index chat_messages_search_idx
   on chat_messages using gin (to_tsvector('simple', content));
-create index if not exists chat_requests_status_started_idx
+create index chat_requests_status_started_idx
   on chat_requests (status, started_at desc);
-create index if not exists chat_requests_conversation_idx
+create index chat_requests_conversation_idx
   on chat_requests (conversation_id, started_at, id);
-create unique index if not exists chat_requests_conversation_user_message_uidx
+create unique index chat_requests_conversation_user_message_uidx
   on chat_requests (conversation_id, user_message_id);
-create index if not exists chat_telemetry_audit_occurred_idx
+create index chat_telemetry_audit_occurred_idx
   on chat_telemetry_audit (occurred_at desc);
+create index chat_requests_governance_started_idx
+  on chat_requests (governance_decision, started_at desc);
+create index chat_requests_provider_model_started_idx
+  on chat_requests (provider, model, started_at desc) where provider_called = true;
 
-alter table chat_conversations enable row level security;
-alter table chat_messages enable row level security;
-alter table chat_requests enable row level security;
-alter table chat_telemetry_audit enable row level security;
-alter table chat_telemetry_retention_runs enable row level security;
+grant select on chat_conversations to app_runtime;
 
-revoke all on chat_conversations, chat_messages, chat_requests,
-  chat_telemetry_audit, chat_telemetry_retention_runs from public, anon, authenticated;
-
-grant select on chat_conversations to service_role;
-
-create or replace function begin_chat_request(
+create function begin_chat_request(
   p_request_id uuid,
   p_conversation_id uuid,
   p_user_message_id text,
@@ -158,7 +174,7 @@ begin
 end;
 $$;
 
-create or replace function record_chat_telemetry_write_ms(
+create function record_chat_telemetry_write_ms(
   p_request_id uuid,
   p_telemetry_write_ms integer
 )
@@ -180,7 +196,7 @@ begin
 end;
 $$;
 
-create or replace function finish_chat_request(
+create function finish_chat_request(
   p_request_id uuid,
   p_status text,
   p_assistant_message_id text default null,
@@ -194,7 +210,17 @@ create or replace function finish_chat_request(
   p_input_tokens integer default null,
   p_output_tokens integer default null,
   p_total_tokens integer default null,
-  p_error_category text default null
+  p_error_category text default null,
+  p_governance_decision text default 'off',
+  p_cache_status text default 'ineligible',
+  p_provider_attempts integer default 0,
+  p_retryable boolean default null,
+  p_provider_called boolean default false,
+  p_input_cost_usd numeric default null,
+  p_output_cost_usd numeric default null,
+  p_total_cost_usd numeric default null,
+  p_cost_currency text default null,
+  p_pricing_version text default null
 )
 returns boolean
 language plpgsql
@@ -207,6 +233,13 @@ begin
   if p_status not in ('completed', 'failed', 'aborted') then
     raise exception 'invalid terminal status';
   end if;
+  if p_governance_decision not in (
+    'off', 'allowed', 'duplicate', 'visitor_limited', 'global_limited',
+    'conversation_busy', 'disabled', 'emergency_bypass', 'governance_unavailable'
+  ) or p_cache_status not in ('ineligible', 'miss', 'hit', 'bypass')
+    or p_provider_attempts not between 0 and 5 then
+    raise exception 'invalid usage telemetry';
+  end if;
 
   select conversation_id into v_conversation_id from chat_requests where id = p_request_id;
   if v_conversation_id is null then return false; end if;
@@ -218,11 +251,8 @@ begin
       v_conversation_id, p_assistant_message_id, 'assistant', p_assistant_content,
       case when p_message_status = 'partial' then 'partial' else 'complete' end,
       case when jsonb_typeof(p_sources) = 'array' then p_sources else '[]'::jsonb end
-    )
-    on conflict (conversation_id, message_id) do update set
-      content = excluded.content,
-      status = excluded.status,
-      sources = excluded.sources;
+    ) on conflict (conversation_id, message_id) do update set
+      content = excluded.content, status = excluded.status, sources = excluded.sources;
   end if;
 
   update chat_requests set
@@ -236,7 +266,17 @@ begin
     input_tokens = coalesce(input_tokens, p_input_tokens),
     output_tokens = coalesce(output_tokens, p_output_tokens),
     total_tokens = coalesce(total_tokens, p_total_tokens),
-    error_category = coalesce(error_category, p_error_category)
+    error_category = coalesce(error_category, p_error_category),
+    governance_decision = p_governance_decision,
+    cache_status = p_cache_status,
+    provider_attempts = greatest(chat_requests.provider_attempts, p_provider_attempts),
+    retryable = coalesce(p_retryable, chat_requests.retryable),
+    provider_called = chat_requests.provider_called or p_provider_called,
+    input_cost_usd = coalesce(chat_requests.input_cost_usd, p_input_cost_usd),
+    output_cost_usd = coalesce(chat_requests.output_cost_usd, p_output_cost_usd),
+    total_cost_usd = coalesce(chat_requests.total_cost_usd, p_total_cost_usd),
+    cost_currency = coalesce(chat_requests.cost_currency, p_cost_currency),
+    pricing_version = coalesce(chat_requests.pricing_version, p_pricing_version)
   where id = p_request_id and status = 'running';
 
   update chat_conversations set last_activity_at = now() where id = v_conversation_id;
@@ -244,7 +284,7 @@ begin
 end;
 $$;
 
-create or replace function chat_observability_summary(p_from timestamptz, p_to timestamptz)
+create function chat_observability_summary(p_from timestamptz, p_to timestamptz)
 returns jsonb
 language sql
 stable
@@ -261,26 +301,53 @@ as $$
     select device_type as name, count(*) as count from conversations_in_range group by device_type
   ), browser_counts as (
     select browser_name as name, count(*) as count from conversations_in_range group by browser_name
+  ), provider_models as (
+    select provider, model, count(*) as requests, sum(total_tokens) as tokens,
+      sum(total_cost_usd) as cost_usd
+    from requests_in_range where provider_called = true group by provider, model
+  ), failures as (
+    select error_category as category, count(*) as count
+    from requests_in_range where error_category is not null group by error_category
   ), retention as (
     select completed_at from chat_telemetry_retention_runs
     where status = 'completed' order by completed_at desc limit 1
+  ), daily as (
+    select admitted_count, limit_value, window_end from chat_usage_buckets
+    where scope = 'global' and bucket_key = 'global' and window_kind = 'day'
+      and now() >= window_start and now() < window_end
+    order by window_start desc limit 1
   )
   select jsonb_build_object(
     'conversations', (select count(*) from conversations_in_range),
     'messages', (select count(*) from messages_in_range),
     'requests', (select count(*) from requests_in_range),
+    'admitted', (select count(*) from requests_in_range where provider_called or cache_status = 'hit'),
+    'blocked', (select count(*) from requests_in_range where not provider_called and cache_status <> 'hit'
+      and governance_decision not in ('off', 'allowed', 'emergency_bypass')),
+    'providerCalls', (select count(*) from requests_in_range where provider_called),
     'completed', (select count(*) from requests_in_range where status = 'completed'),
     'failed', (select count(*) from requests_in_range where status = 'failed'),
     'aborted', (select count(*) from requests_in_range where status = 'aborted'),
     'averageDurationMs', (select round(avg(duration_ms)) from requests_in_range where duration_ms is not null),
     'totalTokens', (select sum(total_tokens) from requests_in_range where total_tokens is not null),
+    'knownCostUsd', (select sum(total_cost_usd) from requests_in_range where total_cost_usd is not null),
+    'unknownCostRequests', (select count(*) from requests_in_range where provider_called and total_cost_usd is null),
+    'cacheHits', (select count(*) from requests_in_range where cache_status = 'hit'),
+    'cacheEligible', (select count(*) from requests_in_range where cache_status in ('hit', 'miss')),
+    'cacheHitRate', (select round(100.0 * count(*) filter (where cache_status = 'hit') /
+      nullif(count(*) filter (where cache_status in ('hit', 'miss')), 0), 2) from requests_in_range),
+    'dailyUsage', (select admitted_count from daily),
+    'dailyLimit', (select limit_value from daily),
+    'dailyResetAt', (select window_end from daily),
+    'providerModels', coalesce((select jsonb_agg(to_jsonb(provider_models) order by requests desc) from provider_models), '[]'::jsonb),
+    'failuresByCategory', coalesce((select jsonb_agg(to_jsonb(failures) order by count desc) from failures), '[]'::jsonb),
     'devices', coalesce((select jsonb_agg(to_jsonb(device_counts) order by count desc) from device_counts), '[]'::jsonb),
     'browsers', coalesce((select jsonb_agg(to_jsonb(browser_counts) order by count desc) from browser_counts), '[]'::jsonb),
     'lastRetentionAt', (select completed_at from retention)
   );
 $$;
 
-create or replace function list_chat_conversations(
+create function list_chat_conversations(
   p_from timestamptz,
   p_to timestamptz,
   p_limit integer default 25,
@@ -339,7 +406,7 @@ as $$
   limit least(greatest(p_limit, 1), 100);
 $$;
 
-create or replace function get_chat_conversation(p_conversation_id uuid)
+create function get_chat_conversation(p_conversation_id uuid)
 returns jsonb
 language sql
 stable
@@ -348,42 +415,36 @@ set search_path = public
 as $$
   select jsonb_build_object(
     'conversation', jsonb_build_object(
-      'id', c.id,
-      'startedAt', c.started_at,
-      'lastActivityAt', c.last_activity_at,
-      'deviceType', c.device_type,
-      'isBot', c.is_bot,
-      'osName', c.os_name,
-      'osMajor', c.os_major,
-      'browserName', c.browser_name,
-      'browserMajor', c.browser_major,
-      'preferredLanguage', c.preferred_language,
+      'id', c.id, 'startedAt', c.started_at, 'lastActivityAt', c.last_activity_at,
+      'deviceType', c.device_type, 'isBot', c.is_bot, 'osName', c.os_name,
+      'osMajor', c.os_major, 'browserName', c.browser_name,
+      'browserMajor', c.browser_major, 'preferredLanguage', c.preferred_language,
       'ipAvailable', c.ip_encrypted is not null
     ),
-    'messages', coalesce((
-      select jsonb_agg(jsonb_build_object(
-        'id', m.message_id, 'role', m.role, 'content', m.content,
-        'status', m.status, 'sources', m.sources, 'createdAt', m.created_at
-      ) order by m.created_at, m.message_id)
-      from chat_messages m where m.conversation_id = c.id
-    ), '[]'::jsonb),
-    'requests', coalesce((
-      select jsonb_agg(jsonb_build_object(
-        'id', r.id, 'userMessageId', r.user_message_id,
-        'assistantMessageId', r.assistant_message_id, 'startedAt', r.started_at,
-        'completedAt', r.completed_at, 'durationMs', r.duration_ms,
-        'status', r.status, 'provider', r.provider, 'model', r.model,
-        'finishReason', r.finish_reason, 'inputTokens', r.input_tokens,
-        'outputTokens', r.output_tokens, 'totalTokens', r.total_tokens,
-        'errorCategory', r.error_category
-      ) order by r.started_at, r.id)
-      from chat_requests r where r.conversation_id = c.id
-    ), '[]'::jsonb)
-  )
-  from chat_conversations c where c.id = p_conversation_id;
+    'messages', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', m.message_id, 'role', m.role, 'content', m.content,
+      'status', m.status, 'sources', m.sources, 'createdAt', m.created_at
+    ) order by m.created_at, m.message_id) from chat_messages m
+      where m.conversation_id = c.id), '[]'::jsonb),
+    'requests', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', r.id, 'userMessageId', r.user_message_id,
+      'assistantMessageId', r.assistant_message_id, 'startedAt', r.started_at,
+      'completedAt', r.completed_at, 'durationMs', r.duration_ms,
+      'status', r.status, 'provider', r.provider, 'model', r.model,
+      'finishReason', r.finish_reason, 'inputTokens', r.input_tokens,
+      'outputTokens', r.output_tokens, 'totalTokens', r.total_tokens,
+      'errorCategory', r.error_category, 'governanceDecision', r.governance_decision,
+      'cacheStatus', r.cache_status, 'providerAttempts', r.provider_attempts,
+      'retryable', r.retryable, 'providerCalled', r.provider_called,
+      'inputCostUsd', r.input_cost_usd, 'outputCostUsd', r.output_cost_usd,
+      'totalCostUsd', r.total_cost_usd, 'costCurrency', r.cost_currency,
+      'pricingVersion', r.pricing_version
+    ) order by r.started_at, r.id) from chat_requests r
+      where r.conversation_id = c.id), '[]'::jsonb)
+  ) from chat_conversations c where c.id = p_conversation_id;
 $$;
 
-create or replace function record_chat_telemetry_audit(
+create function record_chat_telemetry_audit(
   p_action text,
   p_target_conversation_id uuid,
   p_outcome text,
@@ -398,7 +459,7 @@ as $$
   values (p_action, p_target_conversation_id, p_session_id, p_outcome);
 $$;
 
-create or replace function delete_chat_conversation(p_conversation_id uuid)
+create function delete_chat_conversation(p_conversation_id uuid)
 returns boolean
 language plpgsql
 security definer
@@ -415,7 +476,7 @@ begin
 end;
 $$;
 
-create or replace function purge_chat_telemetry(
+create function purge_chat_telemetry(
   p_ip_days integer default 7,
   p_conversation_days integer default 30,
   p_audit_days integer default 90
@@ -453,27 +514,21 @@ begin
 end;
 $$;
 
-revoke all on function begin_chat_request(uuid, uuid, text, text, text, text, text, boolean, text, text, text, text, text, text, integer) from public, anon, authenticated;
-revoke all on function record_chat_telemetry_write_ms(uuid, integer) from public, anon, authenticated;
-revoke all on function finish_chat_request(uuid, text, text, text, text, jsonb, integer, text, text, text, integer, integer, integer, text) from public, anon, authenticated;
-revoke all on function chat_observability_summary(timestamptz, timestamptz) from public, anon, authenticated;
-revoke all on function list_chat_conversations(timestamptz, timestamptz, integer, timestamptz, uuid, text, text, text, boolean, text, text) from public, anon, authenticated;
-revoke all on function get_chat_conversation(uuid) from public, anon, authenticated;
-revoke all on function record_chat_telemetry_audit(text, uuid, text, text) from public, anon, authenticated;
-revoke all on function delete_chat_conversation(uuid) from public, anon, authenticated;
-revoke all on function purge_chat_telemetry(integer, integer, integer) from public, anon, authenticated;
-
-grant execute on function begin_chat_request(uuid, uuid, text, text, text, text, text, boolean, text, text, text, text, text, text, integer) to service_role;
-grant execute on function record_chat_telemetry_write_ms(uuid, integer) to service_role;
-grant execute on function finish_chat_request(uuid, text, text, text, text, jsonb, integer, text, text, text, integer, integer, integer, text) to service_role;
-grant execute on function chat_observability_summary(timestamptz, timestamptz) to service_role;
-grant execute on function list_chat_conversations(timestamptz, timestamptz, integer, timestamptz, uuid, text, text, text, boolean, text, text) to service_role;
-grant execute on function get_chat_conversation(uuid) to service_role;
-grant execute on function record_chat_telemetry_audit(text, uuid, text, text) to service_role;
-grant execute on function delete_chat_conversation(uuid) to service_role;
-grant execute on function purge_chat_telemetry(integer, integer, integer) to service_role;
-
-insert into schema_migrations (name)
-values ('0005_chat_observability')
-on conflict (name) do nothing;
-
+revoke all on function begin_chat_request(uuid, uuid, text, text, text, text, text, boolean, text, text, text, text, text, text, integer) from public;
+grant execute on function begin_chat_request(uuid, uuid, text, text, text, text, text, boolean, text, text, text, text, text, text, integer) to app_runtime;
+revoke all on function record_chat_telemetry_write_ms(uuid, integer) from public;
+grant execute on function record_chat_telemetry_write_ms(uuid, integer) to app_runtime;
+revoke all on function finish_chat_request(uuid, text, text, text, text, jsonb, integer, text, text, text, integer, integer, integer, text, text, text, integer, boolean, boolean, numeric, numeric, numeric, text, text) from public;
+grant execute on function finish_chat_request(uuid, text, text, text, text, jsonb, integer, text, text, text, integer, integer, integer, text, text, text, integer, boolean, boolean, numeric, numeric, numeric, text, text) to app_runtime;
+revoke all on function chat_observability_summary(timestamptz, timestamptz) from public;
+grant execute on function chat_observability_summary(timestamptz, timestamptz) to app_runtime;
+revoke all on function list_chat_conversations(timestamptz, timestamptz, integer, timestamptz, uuid, text, text, text, boolean, text, text) from public;
+grant execute on function list_chat_conversations(timestamptz, timestamptz, integer, timestamptz, uuid, text, text, text, boolean, text, text) to app_runtime;
+revoke all on function get_chat_conversation(uuid) from public;
+grant execute on function get_chat_conversation(uuid) to app_runtime;
+revoke all on function record_chat_telemetry_audit(text, uuid, text, text) from public;
+grant execute on function record_chat_telemetry_audit(text, uuid, text, text) to app_runtime;
+revoke all on function delete_chat_conversation(uuid) from public;
+grant execute on function delete_chat_conversation(uuid) to app_runtime;
+revoke all on function purge_chat_telemetry(integer, integer, integer) from public;
+grant execute on function purge_chat_telemetry(integer, integer, integer) to app_runtime;

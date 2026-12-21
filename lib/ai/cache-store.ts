@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { SourceReference } from '@/lib/chat-types';
-import { getServiceClient } from '@/lib/supabase';
+import { callFunction } from '@/lib/db';
 
 export class AiCacheStoreError extends Error {
   constructor(readonly operation: string) {
@@ -31,10 +31,9 @@ function parseSources(value: unknown): SourceReference[] | undefined {
 
 export async function getResponseCache(cacheKey: string): Promise<ResponseCacheEntry | null> {
   try {
-    const { data, error } = await getServiceClient().rpc('get_chat_response_cache', {
+    const data = await callFunction('get_chat_response_cache', {
       p_cache_key: cacheKey,
     });
-    if (error) throw error;
     if (data === null) return null;
     if (!data || typeof data !== 'object') throw new Error('invalid_response_cache');
     const value = data as Record<string, unknown>;
@@ -69,7 +68,7 @@ export async function putResponseCache(input: {
   expiresAt: string;
 }) {
   try {
-    const { error } = await getServiceClient().rpc('put_chat_response_cache', {
+    await callFunction('put_chat_response_cache', {
       p_cache_key: input.cacheKey,
       p_question_hash: input.questionHash,
       p_locale: input.locale,
@@ -81,17 +80,19 @@ export async function putResponseCache(input: {
       p_sources: input.sources,
       p_expires_at: input.expiresAt,
     });
-    if (error) throw error;
   } catch {
     throw new AiCacheStoreError('put_response');
   }
 }
 
+function requireRevision(value: unknown, minimum: number) {
+  if (!Number.isSafeInteger(value) || (value as number) < minimum) throw new Error('invalid_revision');
+  return value as number;
+}
+
 export async function getKnowledgeRevision() {
   try {
-    const { data, error } = await getServiceClient().rpc('get_chat_knowledge_revision');
-    if (error || !Number.isSafeInteger(data) || data < 0) throw error ?? new Error('invalid_revision');
-    return data as number;
+    return requireRevision(await callFunction('get_chat_knowledge_revision'), 0);
   } catch {
     throw new AiCacheStoreError('get_revision');
   }
@@ -99,9 +100,7 @@ export async function getKnowledgeRevision() {
 
 export async function incrementKnowledgeRevision() {
   try {
-    const { data, error } = await getServiceClient().rpc('increment_chat_knowledge_revision');
-    if (error || !Number.isSafeInteger(data) || data < 1) throw error ?? new Error('invalid_revision');
-    return data as number;
+    return requireRevision(await callFunction('increment_chat_knowledge_revision'), 1);
   } catch {
     throw new AiCacheStoreError('increment_revision');
   }

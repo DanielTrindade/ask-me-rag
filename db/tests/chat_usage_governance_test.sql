@@ -1,44 +1,40 @@
 begin;
 
-create extension if not exists pgtap with schema extensions;
+create extension if not exists pgtap;
 
-select plan(39);
+select plan(35);
 
 truncate table chat_generation_reservations, chat_usage_buckets,
-  chat_response_cache, chat_embedding_cache;
+  chat_response_cache;
 update chat_knowledge_revision set revision = 0, updated_at = now() where singleton = true;
 
 select ok(
-  (select relrowsecurity from pg_class where oid = 'chat_usage_buckets'::regclass),
-  'RLS está habilitada nos buckets'
+  not has_table_privilege('app_runtime', 'chat_usage_buckets', 'insert'),
+  'app_runtime só grava em chat_usage_buckets pelas funções'
 );
 select ok(
-  (select relrowsecurity from pg_class where oid = 'chat_generation_reservations'::regclass),
-  'RLS está habilitada nas reservas'
+  not has_table_privilege('app_runtime', 'chat_generation_reservations', 'insert'),
+  'app_runtime só grava em chat_generation_reservations pelas funções'
 );
 select ok(
-  not has_table_privilege('anon', 'chat_response_cache', 'select'),
-  'anon não pode ler o cache de respostas'
-);
-select ok(
-  not has_table_privilege('authenticated', 'chat_embedding_cache', 'insert'),
-  'authenticated não pode gravar o cache de embeddings'
+  not has_table_privilege('public', 'chat_response_cache', 'select'),
+  'public não pode ler o cache de respostas'
 );
 select ok(
   not has_function_privilege(
-    'anon',
+    'public',
     'reserve_chat_generation(uuid,uuid,text,text,boolean,integer,integer,integer,integer,text,integer,timestamptz)',
     'execute'
   ),
-  'anon não pode executar admissão'
+  'public não pode executar admissão'
 );
 select ok(
   has_function_privilege(
-    'service_role',
+    'app_runtime',
     'reserve_chat_generation(uuid,uuid,text,text,boolean,integer,integer,integer,integer,text,integer,timestamptz)',
     'execute'
   ),
-  'service_role pode executar admissão'
+  'app_runtime pode executar admissão'
 );
 
 select is(
@@ -277,22 +273,6 @@ select is(
   'cache de resposta ignora entrada expirada'
 );
 
-select lives_ok(
-  $$select put_chat_embedding_cache(
-    repeat('c', 32), repeat('d', 32), 'google', 'gemini-embedding-001', 1536, 'query',
-    array_fill(0::real, array[1536])::vector,
-    '2030-06-02 00:00:00+00', '2030-06-01 00:00:00+00'
-  )$$,
-  'cache de embedding aceita vetor compatível'
-);
-select ok(
-  get_chat_embedding_cache(repeat('c', 32), '2030-06-01 01:00:00+00') is not null,
-  'cache de embedding retorna hit válido'
-);
-select ok(
-  get_chat_embedding_cache(repeat('c', 32), '2030-06-03 00:00:00+00') is null,
-  'cache de embedding ignora entrada expirada'
-);
 select is(get_chat_knowledge_revision(), 0::bigint, 'revisão inicia em zero');
 select is(increment_chat_knowledge_revision(), 1::bigint, 'revisão incrementa atomicamente');
 select ok(

@@ -1,8 +1,9 @@
 import { hasAdminSession } from '@/lib/admin-session';
 import { incrementKnowledgeRevision } from '@/lib/ai/cache-store';
 import { extractText } from '@/lib/extract';
-import { chunkText } from '@/lib/chunk';
-import { getServiceClient } from '@/lib/supabase';
+import { chunkMarkdown, chunkText } from '@/lib/chunk';
+import { getPool } from '@/lib/db';
+import { embedDocuments, EmbeddingError } from '@/lib/embeddings';
 import { selectFresh } from '@/lib/dedup';
 
 export const maxDuration = 60;
@@ -10,8 +11,26 @@ export const maxDuration = 60;
 const ALLOWED = ['.pdf', '.md', '.txt'];
 const MAX_BYTES = 10 * 1024 * 1024;
 
-/** Postgres unique-violation error code (chunk_hash collision). */
-const PG_UNIQUE_VIOLATION = '23505';
+async function loadExistingHashes(source: string) {
+  const { rows } = await getPool().query<{ hash: string }>(
+    `select metadata->>'chunk_hash' as hash from documents
+     where metadata->>'source' = $1 and metadata ? 'chunk_hash'`,
+    [source],
+  );
+  return new Set(rows.map((row) => row.hash));
+}
+
+/** Uma subida concorrente do mesmo arquivo colide em chunk_hash e conta como já presente. */
+async function insertChunks(rows: { content: string; embedding: string; metadata: object }[]) {
+  const { rowCount } = await getPool().query(
+    `insert into documents (content, embedding, metadata)
+     select content, embedding::vector, metadata
+     from jsonb_to_recordset($1::jsonb) as chunk(content text, embedding text, metadata jsonb)
+     on conflict ((metadata->>'chunk_hash')) do nothing`,
+    [JSON.stringify(rows)],
+  );
+  return rowCount ?? 0;
+}
 
 export async function POST(req: Request) {
   if (!(await hasAdminSession())) {
@@ -33,33 +52,37 @@ export async function POST(req: Request) {
   }
 
   const text = await extractText(file);
-  const chunks = chunkText(text);
+  const chunks = lower.endsWith('.md') ? chunkMarkdown(text) : chunkText(text);
   if (chunks.length === 0) {
     return Response.json({ error: 'No text extracted' }, { status: 422 });
   }
 
-  const supabase = getServiceClient();
   const source = file.name;
-
-  const { data: existing } = await supabase
-    .from('documents')
-    .select('metadata')
-    .filter('metadata->>source', 'eq', source);
-
-  const existingHashes = new Set(
-    (existing ?? []).flatMap((row) => {
-      const hash = row?.metadata?.['chunk_hash'];
-      return typeof hash === 'string' ? [hash] : [];
-    }),
-  );
+  let existingHashes: Set<string>;
+  try {
+    existingHashes = await loadExistingHashes(source);
+  } catch (error) {
+    console.error('[/api/ingest] lookup failed:', error);
+    return Response.json({ error: 'internal_error' }, { status: 500 });
+  }
   const fresh = selectFresh(existingHashes, chunks, source);
 
   if (fresh.length === 0) {
     return Response.json({ inserted: 0, skipped: chunks.length });
   }
 
-  const rows = fresh.map((entry) => ({
+  let embeddings: number[][];
+  try {
+    embeddings = await embedDocuments(fresh.map((entry) => entry.chunk.content));
+  } catch (error) {
+    const category = error instanceof EmbeddingError ? error.category : 'unknown';
+    console.error('[/api/ingest] embedding failed:', category);
+    return Response.json({ error: 'embedding_unavailable' }, { status: 502 });
+  }
+
+  const rows = fresh.map((entry, index) => ({
     content: entry.chunk.content,
+    embedding: JSON.stringify(embeddings[index]),
     metadata: {
       source,
       chunk: entry.chunk.index,
@@ -67,18 +90,14 @@ export async function POST(req: Request) {
     },
   }));
 
-  const { error, count } = await supabase.from('documents').insert(rows);
-
-  if (error) {
-    // A concurrent upload colliding on chunk_hash is "already present", not a failure.
-    if (error.code === PG_UNIQUE_VIOLATION) {
-      return Response.json({ inserted: 0, skipped: chunks.length });
-    }
+  let inserted: number;
+  try {
+    inserted = await insertChunks(rows);
+  } catch (error) {
     console.error('[/api/ingest] insert failed:', error);
     return Response.json({ error: 'internal_error' }, { status: 500 });
   }
 
-  const inserted = count ?? rows.length;
   if (inserted > 0) {
     try {
       await incrementKnowledgeRevision();

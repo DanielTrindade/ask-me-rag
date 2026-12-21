@@ -3,7 +3,8 @@ import 'server-only';
 import type { SourceReference } from '@/lib/chat-types';
 import { truncateTextToTokenBudget, estimateTextTokens } from '@/lib/ai/prompt-budget';
 import { portfolioRefusal } from '@/lib/ai/portfolio-policy';
-import { getServiceClient } from '@/lib/supabase';
+import { callTableFunction } from '@/lib/db';
+import { embedQuery } from '@/lib/embeddings';
 import type { Locale } from '@/lib/i18n';
 import { normalizeForKeywordMatching } from '@/lib/text-normalization';
 
@@ -132,8 +133,10 @@ export function buildSystemPrompt(
   ].join('\n');
 }
 
-const DEFAULT_MATCH_COUNT = 3;
+const DEFAULT_MATCH_COUNT = 6;
 const MAX_MATCH_COUNT = 8;
+/** Calibrado com perguntas reais: no portfólio, o melhor trecho fica acima de 0,57; fora dele, abaixo. */
+const MIN_SIMILARITY = 0.57;
 
 type RetrievalLanguage = 'pt' | 'en';
 
@@ -412,15 +415,21 @@ export async function retrieveContext(
   if (!query.trim()) return { context: '', sources: [], chunks: [] };
   const matchCount = clamp(Math.trunc(opts.matchCount ?? DEFAULT_MATCH_COUNT), 1, MAX_MATCH_COUNT);
   const language = opts.language === 'en' ? 'en' : 'pt';
-  const supabase = getServiceClient();
-  const { data, error } = await supabase.rpc('search_documents_v2', {
-    query_text: query,
-    query_expansion: buildRetrievalExpansion(query, language),
-    query_language: language === 'en' ? 'english' : 'portuguese',
-    match_count: matchCount,
-  });
-  if (error) throw new Error('search_documents_failed');
-  return buildRetrievedContext((data ?? []) as RetrievedRow[], {
+  const queryEmbedding = await embedQuery(query);
+  let rows: RetrievedRow[];
+  try {
+    rows = await callTableFunction<RetrievedRow>('search_documents', {
+      query_text: query,
+      query_expansion: buildRetrievalExpansion(query, language),
+      query_language: language === 'en' ? 'english' : 'portuguese',
+      query_embedding: queryEmbedding,
+      match_count: matchCount,
+      min_similarity: MIN_SIMILARITY,
+    });
+  } catch {
+    throw new Error('search_documents_failed');
+  }
+  return buildRetrievedContext(rows, {
     maxChunks: matchCount,
     tokenBudget: opts.tokenBudget,
   });

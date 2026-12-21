@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { getServiceClient } from '@/lib/supabase';
+import { callFunction } from '@/lib/db';
 
 export type AdmissionDecision =
   | 'allowed'
@@ -86,7 +86,7 @@ export async function reserveChatGeneration(
   input: ReserveChatGenerationInput,
 ): Promise<ReservationResult> {
   try {
-    const { data, error } = await getServiceClient().rpc('reserve_chat_generation', {
+    const data = await callFunction('reserve_chat_generation', {
       p_request_id: input.requestId,
       p_conversation_id: input.conversationId,
       p_message_id: input.messageId,
@@ -99,15 +99,12 @@ export async function reserveChatGeneration(
       p_reset_time_zone: input.resetTimeZone,
       p_lease_ttl_seconds: input.conversationLeaseTtlSeconds,
     });
-    if (error) throw error;
     const result = parseReservationResult(data);
     if (result.decision === 'allowed') {
       try {
-        const { error: alertError } = await getServiceClient().rpc(
-          'record_chat_usage_thresholds',
-          { p_limit: input.globalDailyLimit - input.operationalReserveDaily },
-        );
-        if (alertError) throw alertError;
+        await callFunction('record_chat_usage_thresholds', {
+          p_limit: input.globalDailyLimit - input.operationalReserveDaily,
+        });
       } catch {
         console.warn('[chat-governance] threshold_event_failed', {
           category: 'store_unavailable',
@@ -126,11 +123,11 @@ export async function finalizeChatGeneration(
   status: 'completed' | 'failed' | 'aborted' | 'timed_out',
 ) {
   try {
-    const { data, error } = await getServiceClient().rpc('finalize_chat_generation', {
+    const data = await callFunction('finalize_chat_generation', {
       p_request_id: requestId,
       p_status: status,
     });
-    if (error || data !== true) throw error ?? new Error('invalid_finalize_result');
+    if (data !== true) throw new Error('invalid_finalize_result');
   } catch {
     throw new GovernanceStoreError('finalize');
   }
@@ -143,13 +140,13 @@ export async function readChatDailyBudget(input: {
   operationalReserveDaily: number;
 }) {
   try {
-    const { data, error } = await getServiceClient().rpc('read_chat_daily_budget', {
+    const data = await callFunction('read_chat_daily_budget', {
       p_visitor_key: input.visitorKey,
       p_reset_time_zone: input.resetTimeZone,
       p_global_daily_limit: input.globalDailyLimit,
       p_operational_reserve: input.operationalReserveDaily,
     });
-    if (error || !data || typeof data !== 'object') throw error ?? new Error('invalid_budget');
+    if (!data || typeof data !== 'object') throw new Error('invalid_budget');
     return data as {
       globalUsed: number;
       globalLimit: number;

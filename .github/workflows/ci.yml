@@ -53,8 +53,7 @@ jobs:
         env:
           CHAT_LLM_PROVIDER: groq
           GROQ_API_KEY: ci-placeholder
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
           ADMIN_PASSWORD: ci-placeholder-at-least-20-characters
 
       - name: Validate GitHub Actions workflows
@@ -67,18 +66,15 @@ jobs:
       - name: Build production container
         run: >-
           docker build
-          --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL"
           --tag ask-me-rag:ci
           .
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
 
       - name: Verify retention runtime dependency
         run: >-
           docker run --rm
           --entrypoint node
           ask-me-rag:ci
-          -e "import('@supabase/supabase-js').then(() => console.log('retention dependency ok'))"
+          -e "import('pg').then(() => console.log('retention dependency ok'))"
 
   database:
     name: Database migrations
@@ -96,13 +92,10 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        # Native binaries (resolver) ship as optionalDependencies; lifecycle
-        # scripts are not needed on this Linux runner. The Supabase CLI is not
-        # a dependency: the migration scripts run a pinned `npx -y supabase@…`.
         run: npm ci --ignore-scripts
 
       - name: Apply and test all local migrations
-        run: npm run observability:local:test
+        run: npm run db:test
 
   deploy:
     name: Deploy production
@@ -128,7 +121,6 @@ jobs:
       CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
       ARTIFACT_REPOSITORY: ${{ vars.ARTIFACT_REPOSITORY }}
       CLOUD_BUILD_SERVICE_ACCOUNT: ${{ vars.CLOUD_BUILD_SERVICE_ACCOUNT }}
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
       CHAT_OBSERVABILITY_ENABLED: ${{ vars.CHAT_OBSERVABILITY_ENABLED || 'false' }}
       CHAT_TRUSTED_PROXY_HOPS: ${{ vars.CHAT_TRUSTED_PROXY_HOPS || 'unset' }}
       CHAT_LLM_PROVIDER: ${{ vars.CHAT_LLM_PROVIDER || 'groq' }}
@@ -137,7 +129,6 @@ jobs:
       DEPLOY_OBSERVABILITY_RETENTION: ${{ vars.DEPLOY_OBSERVABILITY_RETENTION || 'true' }}
       # Nome do secret da TypeSafe (guardrails Jev); vazio = não vincula.
       TYPESAFE_API_KEY_SECRET: ${{ vars.TYPESAFE_API_KEY_SECRET || '' }}
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
     steps:
       - name: Checkout validated commit
@@ -152,6 +143,15 @@ jobs:
       - name: Setup Google Cloud SDK
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
 
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
       - name: Apply database migrations
         run: bash scripts/setup-db.sh
 
@@ -163,5 +163,5 @@ jobs:
           gcloud builds submit . \
             --project="$GCP_PROJECT_ID" \
             --config=cloudbuild.yaml \
-            --substitutions="_IMAGE_TAG=$GITHUB_SHA,_REGION=$GCP_REGION,_REPOSITORY=$ARTIFACT_REPOSITORY,_SERVICE=$CLOUD_RUN_SERVICE,_NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL,_CHAT_OBSERVABILITY_ENABLED=$CHAT_OBSERVABILITY_ENABLED,_CHAT_TRUSTED_PROXY_HOPS=$CHAT_TRUSTED_PROXY_HOPS,_CHAT_LLM_PROVIDER=$CHAT_LLM_PROVIDER,_CHAT_GOVERNANCE_MODE=$CHAT_GOVERNANCE_MODE,_ROLLOUT_TRAFFIC_PERCENT=$ROLLOUT_TRAFFIC_PERCENT,_DEPLOY_OBSERVABILITY_RETENTION=$DEPLOY_OBSERVABILITY_RETENTION,_TYPESAFE_API_KEY_SECRET=$TYPESAFE_API_KEY_SECRET" \
+            --substitutions="_IMAGE_TAG=$GITHUB_SHA,_REGION=$GCP_REGION,_REPOSITORY=$ARTIFACT_REPOSITORY,_SERVICE=$CLOUD_RUN_SERVICE,_CHAT_OBSERVABILITY_ENABLED=$CHAT_OBSERVABILITY_ENABLED,_CHAT_TRUSTED_PROXY_HOPS=$CHAT_TRUSTED_PROXY_HOPS,_CHAT_LLM_PROVIDER=$CHAT_LLM_PROVIDER,_CHAT_GOVERNANCE_MODE=$CHAT_GOVERNANCE_MODE,_ROLLOUT_TRAFFIC_PERCENT=$ROLLOUT_TRAFFIC_PERCENT,_DEPLOY_OBSERVABILITY_RETENTION=$DEPLOY_OBSERVABILITY_RETENTION,_TYPESAFE_API_KEY_SECRET=$TYPESAFE_API_KEY_SECRET" \
             --quiet

@@ -78,7 +78,7 @@ ensure_service_account "$RUNTIME_SA_ID" "Ask Me RAG runtime"
 ensure_service_account "$RETENTION_JOB_SA_ID" "Chat observability retention job"
 ensure_service_account "$RETENTION_SCHEDULER_SA_ID" "Chat observability retention scheduler"
 
-for secret in groq-api-key supabase-service-role-key admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECRET"; do
+for secret in groq-api-key admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECRET"; do
   ensure_secret "$secret"
 done
 
@@ -87,16 +87,15 @@ encryption_key="$(openssl rand -base64 32 | tr -d '\r\n')"
 add_generated_secret_version "$IP_ENCRYPTION_SECRET" "{\"v1\":\"${encryption_key}\"}"
 unset encryption_key
 
-for secret in groq-api-key supabase-service-role-key admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECRET"; do
+for secret in groq-api-key admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECRET"; do
   grant_secret_access "$secret" "$RUNTIME_SA"
 done
-grant_secret_access supabase-service-role-key "$RETENTION_JOB_SA"
 
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:$GITHUB_SA" --role=roles/cloudbuild.builds.editor --quiet
+  --member="serviceAccount:$GITHUB_SA" --role=roles/cloudbuild.builds.editor --condition=None --quiet
 for role in roles/artifactregistry.reader roles/iam.serviceAccountViewer roles/run.viewer roles/secretmanager.viewer roles/serviceusage.serviceUsageViewer; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-    --member="serviceAccount:$GITHUB_SA" --role="$role" --quiet
+    --member="serviceAccount:$GITHUB_SA" --role="$role" --condition=None --quiet
 done
 
 gcloud storage buckets add-iam-policy-binding "gs://$STAGING_BUCKET" \
@@ -123,7 +122,7 @@ gcloud storage buckets update "gs://$STAGING_BUCKET" \
   --lifecycle-file="$(dirname "$0")/cloudbuild-staging-lifecycle.json" --quiet
 for role in roles/cloudscheduler.admin roles/logging.logWriter roles/run.admin roles/secretmanager.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-    --member="serviceAccount:$BUILD_SA" --role="$role" --quiet
+    --member="serviceAccount:$BUILD_SA" --role="$role" --condition=None --quiet
 done
 for service_account in "$RUNTIME_SA" "$RETENTION_JOB_SA" "$RETENTION_SCHEDULER_SA"; do
   gcloud iam service-accounts add-iam-policy-binding "$service_account" \
@@ -163,11 +162,13 @@ gcloud iam service-accounts add-iam-policy-binding "$GITHUB_SA" \
 
 echo
 echo "Bootstrap concluído. Cadastre versões para os segredos da aplicação que ainda estiverem vazios:"
-for secret in groq-api-key supabase-service-role-key admin-password; do
+for secret in groq-api-key admin-password; do
   if ! has_enabled_secret_version "$secret"; then
     echo "  - $secret"
   fi
 done
+echo
+echo "Banco de dados: rode bash scripts/provision-database.sh (docs/database.md)."
 echo
 echo "Variáveis do GitHub:"
 echo "GCP_PROJECT_ID=$PROJECT_ID"

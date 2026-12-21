@@ -1,7 +1,4 @@
--- Migration 0006: persistent chat admission, leases and exact caches.
--- Expand-only and idempotent so existing chat observability remains available.
-
-create table if not exists chat_usage_buckets (
+create table chat_usage_buckets (
   scope text not null check (scope in ('global', 'visitor')),
   bucket_key text not null check (char_length(bucket_key) between 1 and 256),
   window_kind text not null check (window_kind in ('minute', 'day')),
@@ -9,6 +6,7 @@ create table if not exists chat_usage_buckets (
   window_end timestamptz not null,
   admitted_count integer not null default 0 check (admitted_count >= 0),
   blocked_count integer not null default 0 check (blocked_count >= 0),
+  limit_value integer check (limit_value is null or limit_value > 0),
   updated_at timestamptz not null default now(),
   primary key (scope, bucket_key, window_kind, window_start),
   check (window_end > window_start),
@@ -18,7 +16,7 @@ create table if not exists chat_usage_buckets (
   )
 );
 
-create table if not exists chat_generation_reservations (
+create table chat_generation_reservations (
   request_id uuid primary key,
   conversation_id uuid not null,
   message_id text not null check (char_length(message_id) between 1 and 128),
@@ -39,19 +37,7 @@ create table if not exists chat_generation_reservations (
   check ((status in ('reserved', 'denied')) = (finalized_at is null))
 );
 
-create unique index if not exists chat_generation_active_conversation_uidx
-  on chat_generation_reservations (conversation_id)
-  where status = 'reserved';
-create index if not exists chat_generation_lease_expiry_idx
-  on chat_generation_reservations (lease_expires_at)
-  where status = 'reserved';
-create index if not exists chat_generation_finalized_idx
-  on chat_generation_reservations (finalized_at)
-  where finalized_at is not null;
-create index if not exists chat_usage_buckets_expiry_idx
-  on chat_usage_buckets (window_end);
-
-create table if not exists chat_response_cache (
+create table chat_response_cache (
   cache_key text primary key check (char_length(cache_key) between 32 and 128),
   question_hash text not null check (char_length(question_hash) between 32 and 128),
   locale text not null check (char_length(locale) between 2 and 16),
@@ -68,48 +54,39 @@ create table if not exists chat_response_cache (
   check (expires_at > created_at)
 );
 
-create index if not exists chat_response_cache_expiry_idx
-  on chat_response_cache (expires_at);
-
-create table if not exists chat_embedding_cache (
-  cache_key text primary key check (char_length(cache_key) between 32 and 128),
-  input_hash text not null check (char_length(input_hash) between 32 and 128),
-  provider text not null check (char_length(provider) between 1 and 64),
-  model text not null check (char_length(model) between 1 and 128),
-  dimension integer not null check (dimension = 1536),
-  purpose text not null check (purpose in ('query', 'document')),
-  embedding vector(1536) not null,
-  created_at timestamptz not null default now(),
-  expires_at timestamptz not null,
-  hit_count bigint not null default 0 check (hit_count >= 0),
-  unique (input_hash, provider, model, dimension, purpose),
-  check (expires_at > created_at)
-);
-
-create index if not exists chat_embedding_cache_expiry_idx
-  on chat_embedding_cache (expires_at);
-
-create table if not exists chat_knowledge_revision (
+create table chat_knowledge_revision (
   singleton boolean primary key default true check (singleton),
   revision bigint not null default 0 check (revision >= 0),
   updated_at timestamptz not null default now()
 );
 
-insert into chat_knowledge_revision (singleton, revision)
-values (true, 0)
-on conflict (singleton) do nothing;
+create table chat_usage_alerts (
+  window_start timestamptz not null,
+  window_end timestamptz not null,
+  threshold_percent integer not null check (threshold_percent in (50, 75, 90, 100)),
+  observed_count integer not null check (observed_count >= 0),
+  limit_value integer not null check (limit_value > 0),
+  occurred_at timestamptz not null default now(),
+  primary key (window_start, threshold_percent)
+);
 
-alter table chat_usage_buckets enable row level security;
-alter table chat_generation_reservations enable row level security;
-alter table chat_response_cache enable row level security;
-alter table chat_embedding_cache enable row level security;
-alter table chat_knowledge_revision enable row level security;
+create unique index chat_generation_active_conversation_uidx
+  on chat_generation_reservations (conversation_id)
+  where status = 'reserved';
+create index chat_generation_lease_expiry_idx
+  on chat_generation_reservations (lease_expires_at)
+  where status = 'reserved';
+create index chat_generation_finalized_idx
+  on chat_generation_reservations (finalized_at)
+  where finalized_at is not null;
+create index chat_usage_buckets_expiry_idx
+  on chat_usage_buckets (window_end);
+create index chat_response_cache_expiry_idx
+  on chat_response_cache (expires_at);
 
-revoke all on chat_usage_buckets, chat_generation_reservations,
-  chat_response_cache, chat_embedding_cache, chat_knowledge_revision
-  from public, anon, authenticated, service_role;
+insert into chat_knowledge_revision (singleton, revision) values (true, 0);
 
-create or replace function reserve_chat_generation(
+create function reserve_chat_generation(
   p_request_id uuid,
   p_conversation_id uuid,
   p_message_id text,
@@ -320,7 +297,7 @@ begin
 end;
 $$;
 
-create or replace function finalize_chat_generation(
+create function finalize_chat_generation(
   p_request_id uuid,
   p_status text,
   p_now timestamptz default now()
@@ -342,7 +319,7 @@ begin
 end;
 $$;
 
-create or replace function recover_expired_chat_generation_leases(
+create function recover_expired_chat_generation_leases(
   p_now timestamptz default now()
 )
 returns integer
@@ -361,7 +338,7 @@ begin
 end;
 $$;
 
-create or replace function read_chat_daily_budget(
+create function read_chat_daily_budget(
   p_visitor_key text,
   p_reset_time_zone text,
   p_global_daily_limit integer,
@@ -401,7 +378,7 @@ begin
 end;
 $$;
 
-create or replace function get_chat_response_cache(
+create function get_chat_response_cache(
   p_cache_key text,
   p_now timestamptz default now()
 )
@@ -428,7 +405,7 @@ begin
 end;
 $$;
 
-create or replace function put_chat_response_cache(
+create function put_chat_response_cache(
   p_cache_key text,
   p_question_hash text,
   p_locale text,
@@ -466,64 +443,7 @@ begin
 end;
 $$;
 
-create or replace function get_chat_embedding_cache(
-  p_cache_key text,
-  p_now timestamptz default now()
-)
-returns vector(1536)
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_embedding vector(1536);
-begin
-  select embedding into v_embedding from chat_embedding_cache
-  where cache_key = p_cache_key and expires_at > p_now
-  for update;
-  if found then
-    update chat_embedding_cache set hit_count = hit_count + 1 where cache_key = p_cache_key;
-  end if;
-  return v_embedding;
-end;
-$$;
-
-create or replace function put_chat_embedding_cache(
-  p_cache_key text,
-  p_input_hash text,
-  p_provider text,
-  p_model text,
-  p_dimension integer,
-  p_purpose text,
-  p_embedding vector(1536),
-  p_expires_at timestamptz,
-  p_now timestamptz default now()
-)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if p_dimension <> 1536 or p_expires_at <= p_now then
-    raise exception 'invalid embedding cache entry';
-  end if;
-  insert into chat_embedding_cache (
-    cache_key, input_hash, provider, model, dimension, purpose,
-    embedding, created_at, expires_at
-  ) values (
-    p_cache_key, p_input_hash, p_provider, p_model, p_dimension, p_purpose,
-    p_embedding, p_now, p_expires_at
-  )
-  on conflict (cache_key) do update set
-    embedding = excluded.embedding,
-    created_at = excluded.created_at,
-    expires_at = excluded.expires_at,
-    hit_count = 0;
-end;
-$$;
-
-create or replace function get_chat_knowledge_revision()
+create function get_chat_knowledge_revision()
 returns bigint
 language sql
 stable
@@ -533,7 +453,7 @@ as $$
   select revision from chat_knowledge_revision where singleton = true;
 $$;
 
-create or replace function increment_chat_knowledge_revision()
+create function increment_chat_knowledge_revision()
 returns bigint
 language sql
 security definer
@@ -545,7 +465,7 @@ as $$
   returning revision;
 $$;
 
-create or replace function purge_chat_usage_governance(
+create function purge_chat_usage_governance(
   p_now timestamptz default now(),
   p_reservation_retention_days integer default 7
 )
@@ -558,7 +478,6 @@ declare
   v_leases integer;
   v_reservations integer;
   v_response_cache integer;
-  v_embedding_cache integer;
   v_buckets integer;
 begin
   if p_reservation_retention_days not between 1 and 90 then
@@ -574,44 +493,75 @@ begin
   get diagnostics v_reservations = row_count;
   delete from chat_response_cache where expires_at <= p_now;
   get diagnostics v_response_cache = row_count;
-  delete from chat_embedding_cache where expires_at <= p_now;
-  get diagnostics v_embedding_cache = row_count;
   delete from chat_usage_buckets where window_end < p_now - interval '2 days';
   get diagnostics v_buckets = row_count;
   return jsonb_build_object(
     'leasesRecovered', v_leases,
     'reservationsRemoved', v_reservations,
     'responseCacheRemoved', v_response_cache,
-    'embeddingCacheRemoved', v_embedding_cache,
     'bucketsRemoved', v_buckets
   );
 end;
 $$;
 
-revoke all on function reserve_chat_generation(uuid, uuid, text, text, boolean, integer, integer, integer, integer, text, integer, timestamptz) from public, anon, authenticated;
-revoke all on function finalize_chat_generation(uuid, text, timestamptz) from public, anon, authenticated;
-revoke all on function recover_expired_chat_generation_leases(timestamptz) from public, anon, authenticated;
-revoke all on function read_chat_daily_budget(text, text, integer, integer, timestamptz) from public, anon, authenticated;
-revoke all on function get_chat_response_cache(text, timestamptz) from public, anon, authenticated;
-revoke all on function put_chat_response_cache(text, text, text, text, text, text, bigint, text, jsonb, timestamptz, timestamptz) from public, anon, authenticated;
-revoke all on function get_chat_embedding_cache(text, timestamptz) from public, anon, authenticated;
-revoke all on function put_chat_embedding_cache(text, text, text, text, integer, text, vector, timestamptz, timestamptz) from public, anon, authenticated;
-revoke all on function get_chat_knowledge_revision() from public, anon, authenticated;
-revoke all on function increment_chat_knowledge_revision() from public, anon, authenticated;
-revoke all on function purge_chat_usage_governance(timestamptz, integer) from public, anon, authenticated;
+create function record_chat_usage_thresholds(
+  p_limit integer,
+  p_now timestamptz default now()
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_bucket chat_usage_buckets%rowtype;
+  v_threshold integer;
+  v_inserted integer := 0;
+begin
+  if p_limit <= 0 then raise exception 'invalid usage limit'; end if;
+  select * into v_bucket from chat_usage_buckets
+  where scope = 'global' and bucket_key = 'global' and window_kind = 'day'
+    and p_now >= window_start and p_now < window_end
+  order by window_start desc limit 1
+  for update;
+  if not found then return 0; end if;
 
-grant execute on function reserve_chat_generation(uuid, uuid, text, text, boolean, integer, integer, integer, integer, text, integer, timestamptz) to service_role;
-grant execute on function finalize_chat_generation(uuid, text, timestamptz) to service_role;
-grant execute on function recover_expired_chat_generation_leases(timestamptz) to service_role;
-grant execute on function read_chat_daily_budget(text, text, integer, integer, timestamptz) to service_role;
-grant execute on function get_chat_response_cache(text, timestamptz) to service_role;
-grant execute on function put_chat_response_cache(text, text, text, text, text, text, bigint, text, jsonb, timestamptz, timestamptz) to service_role;
-grant execute on function get_chat_embedding_cache(text, timestamptz) to service_role;
-grant execute on function put_chat_embedding_cache(text, text, text, text, integer, text, vector, timestamptz, timestamptz) to service_role;
-grant execute on function get_chat_knowledge_revision() to service_role;
-grant execute on function increment_chat_knowledge_revision() to service_role;
-grant execute on function purge_chat_usage_governance(timestamptz, integer) to service_role;
+  update chat_usage_buckets set limit_value = p_limit
+  where scope = v_bucket.scope and bucket_key = v_bucket.bucket_key
+    and window_kind = v_bucket.window_kind and window_start = v_bucket.window_start;
 
-insert into schema_migrations (name)
-values ('0006_chat_usage_governance')
-on conflict (name) do nothing;
+  foreach v_threshold in array array[50, 75, 90, 100] loop
+    if v_bucket.admitted_count * 100 >= p_limit * v_threshold then
+      insert into chat_usage_alerts (
+        window_start, window_end, threshold_percent, observed_count, limit_value
+      ) values (
+        v_bucket.window_start, v_bucket.window_end, v_threshold,
+        v_bucket.admitted_count, p_limit
+      ) on conflict (window_start, threshold_percent) do nothing;
+      if found then v_inserted := v_inserted + 1; end if;
+    end if;
+  end loop;
+  return v_inserted;
+end;
+$$;
+
+revoke all on function reserve_chat_generation(uuid, uuid, text, text, boolean, integer, integer, integer, integer, text, integer, timestamptz) from public;
+grant execute on function reserve_chat_generation(uuid, uuid, text, text, boolean, integer, integer, integer, integer, text, integer, timestamptz) to app_runtime;
+revoke all on function finalize_chat_generation(uuid, text, timestamptz) from public;
+grant execute on function finalize_chat_generation(uuid, text, timestamptz) to app_runtime;
+revoke all on function recover_expired_chat_generation_leases(timestamptz) from public;
+grant execute on function recover_expired_chat_generation_leases(timestamptz) to app_runtime;
+revoke all on function read_chat_daily_budget(text, text, integer, integer, timestamptz) from public;
+grant execute on function read_chat_daily_budget(text, text, integer, integer, timestamptz) to app_runtime;
+revoke all on function get_chat_response_cache(text, timestamptz) from public;
+grant execute on function get_chat_response_cache(text, timestamptz) to app_runtime;
+revoke all on function put_chat_response_cache(text, text, text, text, text, text, bigint, text, jsonb, timestamptz, timestamptz) from public;
+grant execute on function put_chat_response_cache(text, text, text, text, text, text, bigint, text, jsonb, timestamptz, timestamptz) to app_runtime;
+revoke all on function get_chat_knowledge_revision() from public;
+grant execute on function get_chat_knowledge_revision() to app_runtime;
+revoke all on function increment_chat_knowledge_revision() from public;
+grant execute on function increment_chat_knowledge_revision() to app_runtime;
+revoke all on function purge_chat_usage_governance(timestamptz, integer) from public;
+grant execute on function purge_chat_usage_governance(timestamptz, integer) to app_runtime;
+revoke all on function record_chat_usage_thresholds(integer, timestamptz) from public;
+grant execute on function record_chat_usage_thresholds(integer, timestamptz) to app_runtime;

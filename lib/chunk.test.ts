@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chunkText } from '@/lib/chunk';
+import { chunkMarkdown, chunkText } from '@/lib/chunk';
 
 describe('chunkText', () => {
   it('returns a single chunk for short text', () => {
@@ -83,5 +83,50 @@ describe('chunkText', () => {
     for (let i = 1; i < chunks.length; i++) {
       expect(endsSafely(chunks[i].content)).toBe(true);
     }
+  });
+});
+
+describe('chunkMarkdown', () => {
+  const markdown = [
+    '# Daniel', 'Introdução.', '## Experiência', '### CERTI', 'Node.js e AdonisJS.',
+    '### ICTS', 'PHP e Yii2.', '## Formação', 'UFAM.',
+  ].join('\r\n');
+
+  it('separa por seção e prefixa o caminho de títulos', () => {
+    expect(chunkMarkdown(markdown)).toEqual([
+      { index: 0, content: 'Daniel\n\nIntrodução.' },
+      { index: 1, content: 'Daniel > Experiência > CERTI\n\nNode.js e AdonisJS.' },
+      { index: 2, content: 'Daniel > Experiência > ICTS\n\nPHP e Yii2.' },
+      { index: 3, content: 'Daniel > Formação\n\nUFAM.' },
+    ]);
+  });
+
+  it('preserva itens que só têm título, sem duplicar os títulos pai', () => {
+    const text = '# CV\n## Certificações\n### AWS\n### Azure\n## Contato\nE-mail.\n## Idiomas';
+    expect(chunkMarkdown(text).map(({ content }) => content)).toEqual([
+      'CV > Certificações > AWS',
+      'CV > Certificações > Azure',
+      'CV > Contato\n\nE-mail.',
+      'CV > Idiomas',
+    ]);
+  });
+
+  it('não trata comentário em bloco de código como título', () => {
+    const text = '# Projeto\n## Uso\n````bash\n# instala\n```\n# roda\n````\n## Resultados\nMais rápido.';
+    expect(chunkMarkdown(text).map(({ content }) => content)).toEqual([
+      'Projeto > Uso\n\n````bash\n# instala\n```\n# roda\n````',
+      'Projeto > Resultados\n\nMais rápido.',
+    ]);
+  });
+
+  it('repete o prefixo quando uma seção excede o tamanho', () => {
+    const chunks = chunkMarkdown(`## Projetos\n${'Uma frase curta. '.repeat(40)}`, { size: 200 });
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every(({ content }) => content.startsWith('Projetos\n\n'))).toBe(true);
+  });
+
+  it('aceita texto sem títulos e ignora documento vazio', () => {
+    expect(chunkMarkdown('Só um parágrafo.')).toEqual([{ index: 0, content: 'Só um parágrafo.' }]);
+    expect(chunkMarkdown('  \n ')).toEqual([]);
   });
 });

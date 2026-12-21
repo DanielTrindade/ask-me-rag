@@ -7,7 +7,7 @@ node_modules
 .claude
 .opencode
 docs
-supabase
+infra
 .env*
 *.log
 npm-debug.log*

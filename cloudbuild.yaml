@@ -17,7 +17,6 @@ steps:
       - --label=org.opencontainers.image.revision=$_IMAGE_TAG
       - --label=org.opencontainers.image.source=https://github.com/$_GITHUB_REPOSITORY
       - --tag=$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPOSITORY/$_SERVICE:$_IMAGE_TAG
-      - --build-arg=NEXT_PUBLIC_SUPABASE_URL=$_NEXT_PUBLIC_SUPABASE_URL
       - .
 
   - id: push
@@ -73,13 +72,16 @@ steps:
           echo "Observability retention deployment is disabled."
           exit 0
         }
+        # O job é único e deve limpar o banco da revisão que recebe tráfego.
+        [[ "$_ROLLOUT_TRAFFIC_PERCENT" != "0" ]] || {
+          echo "Retention job unchanged: the candidate has no traffic."
+          exit 0
+        }
         export PROJECT_ID="$PROJECT_ID"
         export REGION="$_REGION"
         export IMAGE="$(cat /workspace/image-digest.txt)"
         export JOB_SERVICE_ACCOUNT="$_RETENTION_JOB_SERVICE_ACCOUNT"
         export SCHEDULER_SERVICE_ACCOUNT="$_RETENTION_SCHEDULER_SERVICE_ACCOUNT"
-        export SUPABASE_URL="$_NEXT_PUBLIC_SUPABASE_URL"
-        export SUPABASE_SERVICE_KEY_SECRET="$_SUPABASE_SERVICE_KEY_SECRET"
         bash scripts/deploy-chat-observability-retention.sh
 
 images:
@@ -98,7 +100,6 @@ substitutions:
   _REPOSITORY: ask-me-rag
   _SERVICE: ask-me-rag
   _IMAGE_TAG: invalid
-  _NEXT_PUBLIC_SUPABASE_URL: https://xjemdvtnudsjhttnnwol.supabase.co
   _RUNTIME_SERVICE_ACCOUNT: ask-me-rag-sa@ask-me-rag.iam.gserviceaccount.com
   _GITHUB_REPOSITORY: DanielTrindade/ask-me-rag
   _CHAT_OBSERVABILITY_ENABLED: 'false'
@@ -113,6 +114,5 @@ substitutions:
   _DEPLOY_OBSERVABILITY_RETENTION: 'false'
   _RETENTION_JOB_SERVICE_ACCOUNT: ask-me-retention-job@${PROJECT_ID}.iam.gserviceaccount.com
   _RETENTION_SCHEDULER_SERVICE_ACCOUNT: ask-me-retention-scheduler@${PROJECT_ID}.iam.gserviceaccount.com
-  _SUPABASE_SERVICE_KEY_SECRET: supabase-service-role-key
 
 timeout: 1200s

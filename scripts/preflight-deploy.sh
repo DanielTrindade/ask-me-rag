@@ -15,6 +15,10 @@ TRUSTED_PROXY_HOPS="${CHAT_TRUSTED_PROXY_HOPS:-unset}"
 DEPLOY_RETENTION="${DEPLOY_OBSERVABILITY_RETENTION:-true}"
 IP_HMAC_SECRET="${CHAT_IP_HMAC_SECRET:-ask-me-chat-ip-hmac-key}"
 IP_ENCRYPTION_SECRET="${CHAT_IP_ENCRYPTION_SECRET:-ask-me-chat-ip-encryption-keys}"
+DATABASE_SECRET="${DATABASE_URL_SECRET:-database-url}"
+DB_ADMIN_SECRET="${DB_ADMIN_PASSWORD_SECRET:-db-admin-password}"
+DB_INSTANCE="${DB_INSTANCE:-ask-me-rag-db}"
+DB_ZONE="${DB_ZONE:-us-central1-a}"
 IMAGE_TAG="${IMAGE_TAG:-}"
 NODE_BIN="${NODE_BIN:-node}"
 ROLLOUT_PERCENT="${ROLLOUT_TRAFFIC_PERCENT:-0}"
@@ -42,7 +46,7 @@ fi
 
 "$NODE_BIN" scripts/check-ai-config.mjs
 
-required_apis=(artifactregistry.googleapis.com cloudbuild.googleapis.com run.googleapis.com secretmanager.googleapis.com cloudscheduler.googleapis.com)
+required_apis=(artifactregistry.googleapis.com cloudbuild.googleapis.com run.googleapis.com secretmanager.googleapis.com compute.googleapis.com aiplatform.googleapis.com cloudscheduler.googleapis.com)
 
 for api in "${required_apis[@]}"; do
   enabled="$(gcloud services list --enabled --project="$PROJECT_ID" \
@@ -54,6 +58,9 @@ gcloud artifacts repositories describe "$REPOSITORY" --project="$PROJECT_ID" \
   --location="$REGION" >/dev/null
 gcloud run services describe "$SERVICE" --project="$PROJECT_ID" \
   --region="$REGION" >/dev/null
+db_status="$(gcloud compute instances describe "$DB_INSTANCE" --project="$PROJECT_ID" \
+  --zone="$DB_ZONE" --format='value(status)')"
+[[ "$db_status" == "RUNNING" ]] || { echo "Database VM is not running: $db_status" >&2; exit 1; }
 gcloud iam service-accounts describe "$BUILD_SA" --project="$PROJECT_ID" >/dev/null
 gcloud iam service-accounts describe "$RUNTIME_SA" --project="$PROJECT_ID" >/dev/null
 
@@ -62,7 +69,7 @@ if [[ "$DEPLOY_RETENTION" == "true" ]]; then
   gcloud iam service-accounts describe "$RETENTION_SCHEDULER_SA" --project="$PROJECT_ID" >/dev/null
 fi
 
-for secret in groq-api-key supabase-service-role-key admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECRET"; do
+for secret in groq-api-key "$DATABASE_SECRET" "$DB_ADMIN_SECRET" admin-password "$IP_HMAC_SECRET" "$IP_ENCRYPTION_SECRET"; do
   gcloud secrets describe "$secret" --project="$PROJECT_ID" >/dev/null
   enabled_version="$(gcloud secrets versions list "$secret" --project="$PROJECT_ID" \
     --filter='state=ENABLED' --limit=1 --format='value(name)')"

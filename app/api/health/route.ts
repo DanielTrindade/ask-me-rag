@@ -1,5 +1,5 @@
 import { resolveChatRuntime } from '@/lib/llm';
-import { getServiceClient } from '@/lib/supabase';
+import { callTableFunction } from '@/lib/db';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, max-age=0',
@@ -18,8 +18,7 @@ function healthResponse(status: 200 | 503, reason?: HealthFailureReason) {
 
 function hasRequiredConfiguration(env: NodeJS.ProcessEnv = process.env) {
   const required = [
-    env.NEXT_PUBLIC_SUPABASE_URL,
-    env.SUPABASE_SERVICE_ROLE_KEY,
+    env.DATABASE_URL,
     env.ADMIN_PASSWORD,
   ];
   if (!required.every((value) => Boolean(value?.trim()))) return false;
@@ -32,26 +31,23 @@ function hasRequiredConfiguration(env: NodeJS.ProcessEnv = process.env) {
   }
 }
 
-async function checkSupabase(timeoutMs = HEALTH_CHECK_TIMEOUT_MS) {
-  const query = getServiceClient().rpc('search_documents_v2', {
+async function checkDatabase(timeoutMs = HEALTH_CHECK_TIMEOUT_MS) {
+  const query = callTableFunction('search_documents', {
     query_text: 'healthcheck',
     query_expansion: '',
     query_language: 'english',
+    query_embedding: null,
     match_count: 1,
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const result = await Promise.race([
-      Promise.resolve(query),
+    await Promise.race([
+      query,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('health_check_timeout')), timeoutMs);
       }),
     ]);
-
-    if (result.error) {
-      throw new Error(`supabase_health_check_failed: ${result.error.message}`);
-    }
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -63,7 +59,7 @@ export async function GET() {
   }
 
   try {
-    await checkSupabase();
+    await checkDatabase();
     return healthResponse(200);
   } catch (error) {
     const category = error instanceof Error ? error.message : 'unknown';

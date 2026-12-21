@@ -1,0 +1,4 @@
+FROM pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-17-pgtap \
+ && rm -rf /var/lib/apt/lists/*

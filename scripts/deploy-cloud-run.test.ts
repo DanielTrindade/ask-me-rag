@@ -89,15 +89,18 @@ describeOnUnix('scripts/deploy-cloud-run.sh', () => {
       '--update-env-vars=CHAT_LLM_PROVIDER=groq,CHAT_GOVERNANCE_MODE=off,CHAT_OBSERVABILITY_ENABLED=true,CHAT_TRUSTED_PROXY_HOPS=1',
     );
     expect(calls).toContain(
-      '--remove-env-vars=LLM_PROVIDER,GOOGLE_MODEL,EMBEDDING_PROVIDER,EMBEDDING_MODEL,EMBEDDING_DIMENSION,GOOGLE_VERTEX_PROJECT,GOOGLE_VERTEX_LOCATION,EMBEDDING_VERTEX_PROJECT,EMBEDDING_VERTEX_LOCATION',
+      '--remove-env-vars=NEXT_PUBLIC_SUPABASE_URL,LLM_PROVIDER,GOOGLE_MODEL,EMBEDDING_PROVIDER,EMBEDDING_MODEL,EMBEDDING_DIMENSION,GOOGLE_VERTEX_PROJECT,GOOGLE_VERTEX_LOCATION,EMBEDDING_VERTEX_PROJECT,EMBEDDING_VERTEX_LOCATION',
     );
-    expect(calls).toContain('--remove-secrets=GOOGLE_GENERATIVE_AI_API_KEY,ANTHROPIC_API_KEY,OPENAI_API_KEY');
+    expect(calls).toContain('--remove-secrets=SUPABASE_SERVICE_ROLE_KEY,GOOGLE_GENERATIVE_AI_API_KEY,ANTHROPIC_API_KEY,OPENAI_API_KEY');
     expect(calls).toContain(
-      '--update-secrets=GROQ_API_KEY=groq-api-key:latest,CHAT_IP_HMAC_KEY_BASE64=ip-hmac-secret:latest,CHAT_IP_ENCRYPTION_KEYS_JSON=ip-encryption-secret:latest',
+      '--update-secrets=DATABASE_URL=database-url:latest,GROQ_API_KEY=groq-api-key:latest,CHAT_IP_HMAC_KEY_BASE64=ip-hmac-secret:latest,CHAT_IP_ENCRYPTION_KEYS_JSON=ip-encryption-secret:latest',
     );
     expect(calls).toContain('--to-revisions=ask-me-rag-sha-aaaaaaaaaaaa-manual=100');
     expect(calls).not.toContain('--to-revisions=ask-me-rag-stable=100');
     expect(calls).toContain('--min-instances=0 --max-instances=3 --cpu-throttling');
+    expect(calls).toContain(
+      '--network=ask-me-rag --subnet=ask-me-rag-us-central1 --vpc-egress=private-ranges-only',
+    );
     expect(calls).toContain('artifacts docker tags add repo/image@sha256:1234 repo/image:production');
   });
 

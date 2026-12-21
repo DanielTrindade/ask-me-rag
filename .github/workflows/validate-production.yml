@@ -34,12 +34,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate database migration plan
-        env:
-          MIGRATION_DRY_RUN: "true"
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: bash scripts/setup-db.sh
-
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
@@ -48,6 +42,11 @@ jobs:
 
       - name: Setup Google Cloud SDK
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Validate database migration plan
+        env:
+          MIGRATION_DRY_RUN: "true"
+        run: bash scripts/setup-db.sh
 
       - name: Run read-only deployment preflight
         run: bash scripts/preflight-deploy.sh

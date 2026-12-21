@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  rpc: vi.fn(),
+  callTableFunction: vi.fn(),
+  embedQuery: vi.fn(),
 }));
 
-vi.mock('@/lib/supabase', () => ({
-  getServiceClient: () => ({ rpc: mocks.rpc }),
-}));
+vi.mock('@/lib/db', () => ({ callTableFunction: mocks.callTableFunction }));
+vi.mock('@/lib/embeddings', () => ({ embedQuery: mocks.embedQuery }));
 
 import { portfolioRefusal } from '@/lib/ai/portfolio-policy';
 import {
@@ -19,7 +19,8 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.rpc.mockResolvedValue({ data: [], error: null });
+  mocks.callTableFunction.mockResolvedValue([]);
+  mocks.embedQuery.mockResolvedValue([0.1, 0.2]);
 });
 
 describe('buildSystemPrompt', () => {
@@ -204,7 +205,7 @@ describe('buildRetrievedContext', () => {
       { content: 'mais relevante', rank: 0.9, metadata: { source: 'a.md' } },
       { content: 'relevante dois', rank: 0.8, metadata: { source: 'b.md' } },
       { content: 'relevante três', rank: 0.7, metadata: { source: 'c.md' } },
-    ]);
+    ], { maxChunks: 3 });
     expect(result.context).toContain('mais relevante');
     expect(result.context).not.toContain('menos relevante');
     expect(result.sources).toEqual([
@@ -232,48 +233,56 @@ describe('buildRetrievedContext', () => {
 describe('retrieveContext', () => {
   it('retorna vazio sem consultar o banco quando a pergunta está vazia', async () => {
     await expect(retrieveContext('   ')).resolves.toEqual({ context: '', sources: [], chunks: [] });
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.callTableFunction).not.toHaveBeenCalled();
   });
 
-  it('consulta o FTS em português por padrão e preserva as fontes', async () => {
-    mocks.rpc.mockResolvedValueOnce({
-      data: [{
-        content: 'Experiência com pagamentos.',
-        rank: 0.8,
-        metadata: { source: 'cv.md' },
-      }],
-      error: null,
-    });
+  it('faz a busca híbrida em português por padrão e preserva as fontes', async () => {
+    mocks.callTableFunction.mockResolvedValueOnce([{
+      content: 'Experiência com pagamentos.',
+      rank: 0.8,
+      metadata: { source: 'cv.md' },
+    }]);
 
     await expect(retrieveContext('experiencia pagamentos')).resolves.toEqual({
       context: 'Experiência com pagamentos.',
       sources: [{ name: 'cv.md', matchedChunks: 1 }],
       chunks: [{ content: 'Experiência com pagamentos.', source: 'cv.md' }],
     });
-    expect(mocks.rpc).toHaveBeenCalledWith('search_documents_v2', {
+    expect(mocks.callTableFunction).toHaveBeenCalledWith('search_documents', {
       query_text: 'experiencia pagamentos',
       query_expansion: expect.stringContaining('experiência profissional'),
       query_language: 'portuguese',
-      match_count: 3,
+      query_embedding: [0.1, 0.2],
+      match_count: 6,
+      min_similarity: expect.any(Number),
     });
   });
 
   it('mapeia locale inglês e limita a quantidade de chunks', async () => {
     await retrieveContext('payment platforms', { language: 'en', matchCount: 99 });
 
-    expect(mocks.rpc).toHaveBeenCalledWith('search_documents_v2', {
+    expect(mocks.callTableFunction).toHaveBeenCalledWith('search_documents', {
       query_text: 'payment platforms',
       query_expansion: expect.stringContaining('pagamento'),
       query_language: 'english',
+      query_embedding: [0.1, 0.2],
       match_count: 8,
+      min_similarity: expect.any(Number),
     });
   });
 
+  it('segue com a busca lexical quando o embedding está indisponível', async () => {
+    mocks.embedQuery.mockResolvedValueOnce(null);
+    await retrieveContext('projetos');
+
+    expect(mocks.callTableFunction).toHaveBeenCalledWith(
+      'search_documents',
+      expect.objectContaining({ query_text: 'projetos', query_embedding: null }),
+    );
+  });
+
   it('converte falha do RPC em erro sanitizado', async () => {
-    mocks.rpc.mockResolvedValueOnce({
-      data: null,
-      error: { message: 'detalhe privado do banco' },
-    });
+    mocks.callTableFunction.mockRejectedValueOnce(new Error('detalhe privado do banco'));
 
     await expect(retrieveContext('projetos')).rejects.toThrow('search_documents_failed');
   });

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { SourceReference } from '@/lib/chat-types';
-import { getServiceClient } from '@/lib/supabase';
+import { callFunction } from '@/lib/db';
 
 export type ChatRequestStatus = 'completed' | 'failed' | 'aborted';
 
@@ -64,8 +64,7 @@ function safeCategory(error: unknown) {
 export async function beginChatTelemetry(input: BeginChatTelemetryInput) {
   const startedAt = performance.now();
   try {
-    const supabase = getServiceClient();
-    const { data, error } = await supabase.rpc('begin_chat_request', {
+    const data = await callFunction('begin_chat_request', {
       p_request_id: input.requestId,
       p_conversation_id: input.conversationId,
       p_user_message_id: input.userMessageId,
@@ -82,16 +81,14 @@ export async function beginChatTelemetry(input: BeginChatTelemetryInput) {
       p_trace_id: input.traceId,
       p_telemetry_write_ms: null,
     });
-    if (error) throw error;
     if (typeof data !== 'string') throw new Error('invalid_begin_result');
 
     const writeMs = Math.max(0, Math.round(performance.now() - startedAt));
     try {
-      const { error: metricError } = await supabase.rpc('record_chat_telemetry_write_ms', {
+      await callFunction('record_chat_telemetry_write_ms', {
         p_request_id: data,
         p_telemetry_write_ms: writeMs,
       });
-      if (metricError) throw metricError;
     } catch (error) {
       console.warn('[chat-observability] begin_metric_failed', {
         category: safeCategory(error),
@@ -107,7 +104,7 @@ export async function beginChatTelemetry(input: BeginChatTelemetryInput) {
 
 export async function finishChatTelemetry(input: FinishChatTelemetryInput) {
   try {
-    const { error } = await getServiceClient().rpc('finish_chat_request_v2', {
+    await callFunction('finish_chat_request', {
       p_request_id: input.requestId,
       p_status: input.status,
       p_assistant_message_id: input.assistantMessageId ?? null,
@@ -133,7 +130,6 @@ export async function finishChatTelemetry(input: FinishChatTelemetryInput) {
       p_cost_currency: input.costCurrency ?? null,
       p_pricing_version: input.pricingVersion ?? null,
     });
-    if (error) throw error;
     return true;
   } catch (error) {
     console.warn('[chat-observability] finish_failed', { category: safeCategory(error) });

@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ callFunction: vi.fn() }));
 
-vi.mock('@/lib/supabase', () => ({
-  getServiceClient: () => ({ rpc: mocks.rpc }),
-}));
+vi.mock('@/lib/db', () => ({ callFunction: mocks.callFunction }));
 
 import {
   GovernanceStoreError,
@@ -31,19 +29,16 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('governance store', () => {
   it('reserva consumo com parâmetros fechados e interpreta a decisão', async () => {
-    mocks.rpc.mockResolvedValueOnce({
-      data: {
-        decision: 'allowed', requestId: 'request-1', status: 'reserved',
-        leaseExpiresAt: '2026-07-18T01:00:00Z', resetAt: '2026-07-18T07:00:00Z',
-      },
-      error: null,
+    mocks.callFunction.mockResolvedValueOnce({
+      decision: 'allowed', requestId: 'request-1', status: 'reserved',
+      leaseExpiresAt: '2026-07-18T01:00:00Z', resetAt: '2026-07-18T07:00:00Z',
     });
-    mocks.rpc.mockResolvedValueOnce({ data: 0, error: null });
+    mocks.callFunction.mockResolvedValueOnce(0);
 
     await expect(reserveChatGeneration(input)).resolves.toMatchObject({
       decision: 'allowed', requestId: 'request-1', status: 'reserved',
     });
-    expect(mocks.rpc).toHaveBeenCalledWith('reserve_chat_generation', {
+    expect(mocks.callFunction).toHaveBeenCalledWith('reserve_chat_generation', {
       p_request_id: 'request-1',
       p_conversation_id: 'conversation-1',
       p_message_id: 'message-1',
@@ -56,36 +51,33 @@ describe('governance store', () => {
       p_reset_time_zone: 'America/Los_Angeles',
       p_lease_ttl_seconds: 60,
     });
-    expect(mocks.rpc).toHaveBeenCalledWith('record_chat_usage_thresholds', {
+    expect(mocks.callFunction).toHaveBeenCalledWith('record_chat_usage_thresholds', {
       p_limit: 450,
     });
   });
 
   it('rejeita resultados ou erros sem vazar detalhes do banco', async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: { decision: 'unexpected' }, error: null });
+    mocks.callFunction.mockResolvedValueOnce({ decision: 'unexpected' });
     await expect(reserveChatGeneration(input)).rejects.toEqual(
       expect.objectContaining({ name: 'GovernanceStoreError', operation: 'reserve' }),
     );
 
-    mocks.rpc.mockResolvedValueOnce({ data: null, error: new Error('private database detail') });
+    mocks.callFunction.mockRejectedValueOnce(new Error('private database detail'));
     const error = await reserveChatGeneration(input).catch((value) => value);
     expect(error).toBeInstanceOf(GovernanceStoreError);
     expect(error.message).not.toContain('private database detail');
   });
 
   it('finaliza a reserva idempotentemente', async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: true, error: null });
+    mocks.callFunction.mockResolvedValueOnce(true);
     await expect(finalizeChatGeneration('request-1', 'aborted')).resolves.toBeUndefined();
-    expect(mocks.rpc).toHaveBeenCalledWith('finalize_chat_generation', {
+    expect(mocks.callFunction).toHaveBeenCalledWith('finalize_chat_generation', {
       p_request_id: 'request-1', p_status: 'aborted',
     });
   });
 
   it('lê o orçamento diário sem chamada ao provider', async () => {
-    mocks.rpc.mockResolvedValueOnce({
-      data: { globalUsed: 12, globalLimit: 450, visitorUsed: 2, resetAt: 'reset' },
-      error: null,
-    });
+    mocks.callFunction.mockResolvedValueOnce({ globalUsed: 12, globalLimit: 450, visitorUsed: 2, resetAt: 'reset' });
     await expect(readChatDailyBudget({
       visitorKey: null,
       resetTimeZone: 'America/Los_Angeles',
