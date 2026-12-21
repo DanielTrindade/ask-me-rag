@@ -69,13 +69,18 @@ describe('embedQuery', () => {
 });
 
 describe('embedDocuments', () => {
-  it('divide em lotes e preserva a ordem', async () => {
-    const texts = Array.from({ length: 20 }, (_, index) => `trecho ${index}`);
-    await expect(embedDocuments(texts)).resolves.toHaveLength(20);
-    const sent = mocks.fetch.mock.calls.flatMap(([, init]) =>
-      JSON.parse(init.body).instances.map((item: { content: string }) => item.content));
+  it('divide em lotes e preserva a ordem mesmo se o primeiro responder por último', async () => {
+    mocks.fetch.mockImplementation(async (_url: string, init: RequestInit) => {
+      const { instances } = JSON.parse(String(init.body)) as { instances: { content: string }[] };
+      const indexes = instances.map(({ content }) => Number(content));
+      if (indexes[0] === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+      return Response.json({
+        predictions: indexes.map((index) => ({ embeddings: { values: vector.map(() => index) } })),
+      });
+    });
+    const vectors = await embedDocuments(Array.from({ length: 20 }, (_, index) => String(index)));
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
-    expect(sent).toEqual(texts);
+    expect(vectors.map(([first]) => first)).toEqual(Array.from({ length: 20 }, (_, index) => index));
   });
 
   it('falha quando faltam vetores', async () => {

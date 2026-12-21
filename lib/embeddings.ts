@@ -80,12 +80,14 @@ async function embed(texts: string[], task: EmbeddingTask, timeoutMs: number) {
 }
 
 export async function embedDocuments(texts: string[]): Promise<number[][]> {
-  const vectors: number[][] = [];
-  for (let start = 0; start < texts.length; start += DOCUMENT_BATCH_SIZE) {
-    const batch = texts.slice(start, start + DOCUMENT_BATCH_SIZE);
-    vectors.push(...await embed(batch, 'RETRIEVAL_DOCUMENT', DOCUMENT_TIMEOUT_MS));
-  }
-  return vectors;
+  const batches = Array.from(
+    { length: Math.ceil(texts.length / DOCUMENT_BATCH_SIZE) },
+    (_, index) => texts.slice(index * DOCUMENT_BATCH_SIZE, (index + 1) * DOCUMENT_BATCH_SIZE),
+  );
+  const vectors = await Promise.all(
+    batches.map((batch) => embed(batch, 'RETRIEVAL_DOCUMENT', DOCUMENT_TIMEOUT_MS)),
+  );
+  return vectors.flat();
 }
 
 /** Nunca lança: sem embedding, a busca híbrida degrada para busca lexical. */
